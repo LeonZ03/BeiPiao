@@ -1,5 +1,5 @@
 import {createCourtyardBreeze} from './courtyard43-breeze.js?v=join43';
-import {movementKey,releaseMovementKey,touchMovementKeys,walkSpeedMultiplier,verticalMovement,bindWalkWheel} from './room-input.js?v=sprint1';
+import {movementKey,releaseMovementKey,touchMovementKeys,walkSpeedMultiplier,verticalMovement,bindWalkWheel} from './room-input.js?v=sprint2';
 import {Reflector} from './vendor/Reflector.js';
 import {installDoorMirror} from './wardrobe.js?v=wheel30';
 import {COURTYARD_LOOK} from './courtyard43-look.js?v=balcony36';

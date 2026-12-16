@@ -13,8 +13,24 @@ assert.equal(walkSpeedMultiplier(held),1);
 down({code:'ShiftLeft'});assert.equal(walkSpeedMultiplier(held),2);
 down({code:'ShiftRight'});up({code:'ShiftLeft'});
 assert.equal(walkSpeedMultiplier(held),2,'Either Shift key can keep sprint active');
-assert.equal(verticalMovement(held),0,'Shift never changes height');
+assert.equal(verticalMovement(held),0,'Shift alone never changes height');
 up({code:'ShiftRight'});assert.equal(walkSpeedMultiplier(held),1,'Releasing Shift restores walking speed');
+for(const code of ['ShiftLeft','ShiftRight']){
+  down({code:'ArrowUp'});down({code});
+  assert.equal(verticalMovement(held),2);
+  down({code:'ArrowDown'});assert.equal(verticalMovement(held),0);
+  up({code:'ArrowUp'});assert.equal(verticalMovement(held),-2);
+  up({code});assert.equal(verticalMovement(held),-1);
+  up({code:'ArrowDown'});
+}
+assert.equal(verticalMovement(new Set(['ShiftLeft',touchMovementKeys.up])),1);
+for(const [deltaY,deltaMode] of [[-100,0],[100,0],[-3,1],[1,2],[-600,0]]){
+  const normal=wheelHeightDelta({deltaY,deltaMode});
+  assert.equal(wheelHeightDelta({deltaY,deltaMode,shiftKey:true}),2*normal);
+  assert.equal(wheelHeightDelta({deltaY:0,deltaX:deltaY,deltaMode,shiftKey:true}),2*normal);
+}
+assert.equal(wheelHeightDelta({deltaY:0,deltaX:50}),0);
+assert.equal(wheelHeightDelta({deltaY:90,shiftKey:true,ctrlKey:true}),0);
 down({code:'ArrowUp'});assert.equal(verticalMovement(held),1,'Up arrow raises the view');
 assert.ok(held.has('MoveUp'));assert.ok(!held.has('ArrowUp'),'Height arrow never enters forward movement');
 up({code:'ArrowUp'});down({code:'ArrowDown'});assert.equal(verticalMovement(held),-1,'Down arrow lowers the view');
@@ -34,10 +50,13 @@ assert.equal(wheelHeightDelta({deltaY:-100,ctrlKey:true}),0,'Trackpad pinch is n
 const wheelCanvas=new EventTarget();wheelCanvas.clientHeight=844;
 let walking=true,height=1.5;
 const unbind=bindWalkWheel({canvas:wheelCanvas,enabled:()=>walking,move:delta=>height+=delta});
-const wheel=delta=>{const event=new Event('wheel',{cancelable:true});Object.assign(event,{deltaY:delta,deltaMode:0});wheelCanvas.dispatchEvent(event);return event;};
+const wheel=(delta,shiftKey=false)=>{const event=new Event('wheel',{cancelable:true});Object.assign(event,{deltaY:delta,deltaMode:0,shiftKey});wheelCanvas.dispatchEvent(event);return event;};
 assert.equal(wheel(-100).defaultPrevented,true);assert.equal(height,1.55);
 wheel(100);assert.equal(height,1.5);
+wheel(-100,true);assert.equal(height,1.6);
+wheel(100,true);assert.equal(height,1.5);
 walking=false;assert.equal(wheel(-100).defaultPrevented,false,'Overview retains the unmodified wheel for orbit zoom');assert.equal(height,1.5);
+assert.equal(wheel(100,true).defaultPrevented,false);assert.equal(height,1.5);
 walking=true;unbind();assert.equal(wheel(-100).defaultPrevented,false);assert.equal(height,1.5);
 
 class ProbeReflector extends THREE.Mesh{

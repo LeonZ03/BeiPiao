@@ -33,5 +33,41 @@
   "isolatedLivery": true,
   "atlasSize": 3072,
   "metalnessSize": 2048,
-  "revision": "gsx53"
+  "revision": "gsx54",
+  "seatPanels": {
+    "RightUZ": {
+      "triangles": 1118,
+      "source": [
+        1179,
+        588
+      ],
+      "rect": [
+        282,
+        1524,
+        918,
+        240
+      ],
+      "pixelsPerMetre": [
+        1393,
+        1104
+      ]
+    },
+    "LeftZUI": {
+      "triangles": 1120,
+      "source": [
+        963,
+        468
+      ],
+      "rect": [
+        12,
+        2928,
+        1386,
+        138
+      ],
+      "pixelsPerMetre": [
+        2118,
+        597
+      ]
+    }
+  }
 }

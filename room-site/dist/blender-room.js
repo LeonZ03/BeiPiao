@@ -64,7 +64,7 @@ export function parseBlenderRoom(THREE,manifest,buffer,textures){
 
 export async function loadBlenderRoom(THREE,manager,onProgress=()=>{}){
   onProgress(3,'正在读取房间');
-  const response=await fetch('./assets/full-room/scene.json?v=moto53b');
+  const response=await fetch('./assets/full-room/scene.json?v=moto54');
   if(!response.ok)throw new Error('Room manifest '+response.status);
   const manifest=await response.json();
   let geometryProgress=0,textureCount=0;
@@ -73,7 +73,7 @@ export async function loadBlenderRoom(THREE,manager,onProgress=()=>{}){
   const binary=loadRoomBinary(manifest,value=>{geometryProgress=value;update();});
   const loader=new THREE.TextureLoader(manager);
   const texturePromise=Promise.all(manifest.textures.map(async desc=>{
-    const t=await loader.loadAsync(desc.webPath);
+    const t=await loader.loadAsync(desc.revision?`${desc.webPath}?v=${desc.revision}`:desc.webPath);
     for(const key of ['wrapS','wrapT','magFilter','minFilter','anisotropy','flipY','colorSpace','channel','rotation','premultiplyAlpha','generateMipmaps','mapping'])if(desc[key]!==undefined)t[key]=desc[key];
     for(const key of ['repeat','offset','center'])t[key].fromArray(desc[key]);
     t.needsUpdate=true;textureCount++;update();return t;

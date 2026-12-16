@@ -58,9 +58,25 @@ const size=local.getSize(new THREE.Vector3());
 assert.ok(size.x>.5&&size.x<1.1&&size.z>1.8&&size.z<2.4,'Keep real motorcycle proportions');
 assert.ok(bounds.min.y>-9.40&&bounds.min.y<-9.30,'Tyres remain on the courtyard paving');
 
-assert.equal(manifest.revision,'moto53b');
+assert.equal(manifest.revision,'moto54');
 assert.equal(metadata.sourceSha256,'4d2b0e7b29ad6ad4bdc3aea86100ff08b0c96cfa1a9c85ce7de88c7378fe5153');
 assert.ok(metadata.isolatedLivery);
+assert.deepEqual(metadata.seatPanels,manifest.statistics.exteriorRefinement.motorcycle53.seatPanels);
+for(const [side,panel] of Object.entries(metadata.seatPanels)){
+  const [x,y,w,h]=panel.rect, {geometry}=nodes.get(760);
+  const uv=geometry.attributes.uv, p=geometry.attributes.position;
+  let count=0;
+  for(const i of geometry.index.array){
+    const u=uv.getX(i)*3072,v=uv.getY(i)*3072;
+    if(u<x||u>x+w||v<y||v>y+h)continue;
+    assert.equal(p.getX(i)>0,side==='RightUZ');
+    assert.ok(Math.abs(u-x-9-(-p.getZ(i)+.491)*(w-18)/.646)<.15);
+    assert.ok(Math.abs(v-y-9-(p.getY(i)-.599)*(h-18)/.201)<.15);
+    count++;
+  }
+  assert.equal(count,3*panel.triangles);
+  assert.ok((w-18)/.646>=1300 && (h-18)/.201>=(side==='RightUZ'?1050:550));
+}
 assert.equal(parts.length,22);
 const up=new THREE.Vector3(0,1,0).transformDirection(parking.matrixWorld);
 const left=new THREE.Vector3(-1,0,0).applyAxisAngle(new THREE.Vector3(0,1,0),THREE.MathUtils.degToRad(24));
@@ -93,6 +109,11 @@ for(const [a,b] of [
 for(const file of ['gsx53-albedo.png','gsx53-metalness.png','gsx53-contact.png']){
   const texture=manifest.textures.find(t=>t.webPath.endsWith(file));
   assert.ok(texture);assert.equal(texture.flipY,true);
+  if(!file.includes('contact')){
+    assert.equal(texture.revision,manifest.revision);
+    const source=new URL('../rooms/yongwang-jiayuan/assets/motorcycle/textures/'+file,import.meta.url);
+    assert.ok(fs.readFileSync(new URL(file,base)).equals(fs.readFileSync(source)));
+  }
   assert.equal(texture.colorSpace,file.includes('metalness')?'':'srgb');
 }
-console.log(`PASS motorcycle53: ${triangles} triangles, ${parts.length} material batches, ${vertices} indexed vertices; left lean and three solid contacts; courtyard round trip.`);
+console.log(`PASS motorcycle54: ${triangles} triangles, ${parts.length} material batches, ${vertices} indexed vertices; left lean and three solid contacts; courtyard round trip.`);
