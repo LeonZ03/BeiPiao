@@ -1,6 +1,39 @@
 import {bayWindow as bay} from './room-layout.js?v=blender18';
+
+// The GSX and tree branches are static collision surfaces. Keep the render
+// buffers intact and reject short runs of nearby triangles as a unit. This
+// avoids raycasting the entire vehicle on every step beside the fairing.
+function staticSweep(THREE,object){
+  const {index,attributes:{position}}=object.geometry;
+  if(!index||index.count<3000)return null;
+  const inverse=object.matrixWorld.clone().invert(),blocks=[];
+  const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),hit=new THREE.Vector3();
+  const localRay=new THREE.Ray(),travel=new THREE.Box3(),last=new THREE.Vector3();
+  const read=(v,i)=>v.fromBufferAttribute(position,index.getX(i));
+  const stride=3*64;
+  for(let i=0;i<index.count;i+=stride){
+    const box=new THREE.Box3();
+    for(let j=i;j<Math.min(i+stride,index.count);j++)box.expandByPoint(read(a,j));
+    blocks.push(box);
+  }
+  return (from,end)=>{
+    localRay.origin.copy(from).applyMatrix4(inverse);
+    last.copy(end).applyMatrix4(inverse);
+    const limit=localRay.origin.distanceToSquared(last);
+    localRay.direction.subVectors(last,localRay.origin).normalize();
+    travel.makeEmpty().expandByPoint(localRay.origin).expandByPoint(last);
+    for(let k=0;k<blocks.length;k++){
+      if(!travel.intersectsBox(blocks[k]))continue;
+      for(let j=k*stride;j<Math.min((k+1)*stride,index.count);j+=3){
+        if(localRay.intersectTriangle(read(a,j),read(b,j+1),read(c,j+2),false,hit)&&
+           hit.distanceToSquared(localRay.origin)<=limit)return true;
+      }
+    }
+    return false;
+  };
+}
 // A 2 mm point, swept against actual indoor surfaces. Furniture is never a full-height column.
-export function createFlyNavigation(THREE,world,excluded=[]){
+export function createFlyNavigation(THREE,world,excluded=[],courtyard=null){
   const clearance=.002, meshes=[],dynamic=[],ray=new THREE.Raycaster(),dir=new THREE.Vector3(),end=new THREE.Vector3();
   const expanded=new THREE.Box3(),segment=new THREE.Box3(),hit=new THREE.Vector3();
   world.updateMatrixWorld(true);
@@ -13,18 +46,47 @@ export function createFlyNavigation(THREE,world,excluded=[]){
     }
     o.children.forEach(child=>collect(child,moving));
   }collect(world);
+  // Only the furnished side of the courtyard is accessible. Keep the room's
+  // thin sweep and the opaque sash, sill, mullions and bars in both directions.
+  const yard=new THREE.Box3(new THREE.Vector3(-3.5,-9.27,-9.76),new THREE.Vector3(10,2.64,bay.backZ-clearance));
+  const exterior=[];
+  if(courtyard) courtyard.traverseVisible(o=>{
+    if(!o.isMesh||o.isInstancedMesh||o.userData.noCollision||o.userData.breezeKind||
+       o.material.transparent||o.material.isShaderMaterial||!o.material.visible)return;
+    const g=o.geometry;
+    if(!g.boundingBox)g.computeBoundingBox();
+    const bounds=g.boundingBox.clone().applyMatrix4(o.matrixWorld);
+    if(yard.intersectsBox(bounds))exterior.push({object:o,bounds,sweep:staticSweep(THREE,o)});
+  });
+  // A segment can cross the facade only through the reveal, even on a
+  // long input step. The pane itself is intentionally permeable in fly mode.
+  const crossing=new THREE.Vector3();
+  function inReveal(p){
+    return p.x>bay.left+clearance&&p.x<bay.right-clearance&&
+           p.y>bay.bottom+.043+clearance&&p.y<bay.top-clearance;
+  }
   function updateDynamic(){for(const {object,bounds}of dynamic){object.updateWorldMatrix(true,false);bounds.copy(object.geometry.boundingBox).applyMatrix4(object.matrixWorld);}}
   function canTravel(from,to){
-    const inBay=to.x>bay.left+clearance&&to.x<bay.right-clearance&&to.y>bay.bottom+.043+clearance&&to.y<bay.top-clearance&&to.z>bay.frameZ+.066;
-    if(to.x<=-1.4+clearance||to.x>=1.4-clearance||(to.z<=bay.roomZ+clearance&&!inBay)||to.z>=3.18-clearance||to.y<.017||to.y>2.64)return false;
+    const out=!!courtyard&&to.z<=yard.max.z,wasOut=!!courtyard&&from.z<=yard.max.z;
+    if(out){
+      if(!yard.containsPoint(to))return false;
+    }else{
+      if(to.x<=-1.4+clearance||to.x>=1.4-clearance||to.z>=3.18-clearance||to.y<.017||to.y>2.64)return false;
+      if(to.z<=bay.roomZ+clearance&&(!inReveal(to)||(!courtyard&&to.z<=bay.frameZ+.066)))return false;
+    }
+    if(out!==wasOut&&!inReveal(crossing.lerpVectors(from,to,(yard.max.z-from.z)/(to.z-from.z))))return false;
     dir.subVectors(to,from);const distance=dir.length();if(distance<1e-8)return true;
     dir.divideScalar(distance);end.copy(to).addScaledVector(dir,clearance);segment.setFromPoints([from,end]);segment.expandByScalar(clearance);
     ray.set(from,dir);ray.near=0;ray.far=distance+clearance;
-    for(const {object,bounds}of meshes){
+    if((!out||!wasOut)&&blocked(meshes))return false;
+    return !(out||wasOut)||!blocked(exterior);
+  }
+  function blocked(list){
+    for(const {object,bounds,sweep}of list){
       if(!segment.intersectsBox(bounds))continue;
       expanded.copy(bounds).expandByScalar(clearance);if(!ray.ray.intersectBox(expanded,hit))continue;
-      if(ray.intersectObject(object,false).length)return false;
-    }return true;
+      if(sweep?sweep(ray.ray.origin,end):ray.intersectObject(object,false).length)return true;
+    }return false;
   }
   return {canTravel,updateDynamic,clearance,surfaces:meshes.length,dynamicSurfaces:dynamic.length};
 }

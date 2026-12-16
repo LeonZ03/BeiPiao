@@ -15,7 +15,10 @@ import bpy
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / 'room-site/dist/assets/full-room'
 manifest = json.loads((OUT / 'scene.json').read_text('utf8'))
-assert manifest['revision'] == bpy.context.scene.get('web_revision') == 'moto52'
+expected_revision = globals().get('motorcycle_revision', 'moto52')
+assert expected_revision in {'moto52','moto53a','moto53b'}
+assert manifest['revision'] == bpy.context.scene.get('web_revision') == expected_revision
+delivery_key = 'motorcycle' + expected_revision[4:6] + 'Delivery'
 raw = (OUT / 'geometry.bin').read_bytes()
 sizes = dict(Float32Array=4, Uint32Array=4, Uint16Array=2, Int16Array=2, Uint8Array=1)
 
@@ -71,8 +74,8 @@ for descriptor in arrays:
 assert len(compact) < 100 * 1024 * 1024, 'GitHub single-file delivery limit'
 manifest['statistics']['triangles'] = sum(g.get('index', {}).get('length', 0) // 3
                                           for g in manifest['geometries'])
-original_bytes = manifest['statistics'].get('motorcycle52Delivery', {}).get('originalBytes', len(raw))
-manifest['statistics']['motorcycle52Delivery'] = dict(
+original_bytes = manifest['statistics'].get(delivery_key, {}).get('originalBytes', len(raw))
+manifest['statistics'][delivery_key] = dict(
     unusedGeometries=len(unused), originalBytes=original_bytes, compactBytes=len(compact),
     liveArraysByteIdentical=True, stableGeometryIds=True)
 for name, payload in [('geometry.bin', compact),
@@ -82,4 +85,4 @@ for name, payload in [('geometry.bin', compact),
     stage = target.with_name(name + '.stage')
     stage.write_bytes(payload)
     os.replace(stage, target)
-result = manifest['statistics']['motorcycle52Delivery']
+result = manifest['statistics'][delivery_key]

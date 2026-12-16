@@ -1,30 +1,30 @@
 // Courtyard GSX replacement: scoped geometry/material/runtime contract.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {createHash} from 'node:crypto';
+import {createFlyNavigation,batchStaticGeometry} from '../room-site/dist/navigation.js';
 import * as THREE from '../room-site/dist/vendor/three.module.js';
 import {parseBlenderRoom} from '../room-site/dist/blender-room.js';
 
 const base=new URL('../room-site/dist/assets/full-room/',import.meta.url);
 const manifest=JSON.parse(fs.readFileSync(new URL('scene.json',base)));
-const metadata=JSON.parse(fs.readFileSync(new URL('../rooms/yongwang-jiayuan/assets/motorcycle/gsx52-source.json',import.meta.url)));
+const metadata=JSON.parse(fs.readFileSync(new URL('../rooms/yongwang-jiayuan/assets/motorcycle/gsx53-source.json',import.meta.url)));
 const bytes=fs.readFileSync(new URL('geometry.bin',base));
 assert.ok(bytes.length<100*1024*1024,'Keep the tracked binary below the hosting limit');
-assert.equal(manifest.statistics.motorcycle52Delivery.liveArraysByteIdentical,true);
-assert.equal(manifest.statistics.motorcycle52Delivery.stableGeometryIds,true);
+assert.equal(manifest.statistics.motorcycle53Delivery.liveArraysByteIdentical,true);
+assert.equal(manifest.statistics.motorcycle53Delivery.stableGeometryIds,true);
 const pack=parseBlenderRoom(THREE,manifest,bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),manifest.textures.map(()=>new THREE.Texture()));
 pack.world.updateMatrixWorld(true);
 const nodes=new Map();
 pack.world.traverse(o=>nodes.set(o.userData.blenderNode,o));
-const parts=manifest.nodes.filter(n=>n.userData?.motorcycle52);
-assert.equal(parts.length,manifest.statistics.exteriorRefinement.motorcycle52.batches);
-assert.ok(parts.length<=24,'Do not expand the 1,128 source parts into individual draws');
+const parts=manifest.nodes.filter(n=>n.userData?.motorcycle53);
+assert.equal(parts.length,manifest.statistics.exteriorRefinement.motorcycle53.batches);
+assert.ok(parts.length<=24,'Do not expand the 1,537 source parts into individual draws');
 assert.ok(metadata.sourceRemeshPreserved,'Preserve thin source fairings before mesh reduction');
 assert.ok(metadata.triangles<=320000);
 let triangles=0,vertices=0;
 const bounds=new THREE.Box3();
 for(const desc of parts){
-  assert.equal(desc.parent,750,'Keep the existing parking transform');
+  assert.equal(desc.parent,750,'Keep the existing parking root');
   const obj=nodes.get(desc.id),g=obj.geometry,m=obj.material;
   assert.ok(g.attributes.uv&&g.attributes.uv1);
   assert.equal(g.index.count%3,0);
@@ -39,15 +39,60 @@ for(const desc of parts){
 }
 assert.equal(triangles,metadata.triangles);
 assert.ok(vertices<triangles*2,'Use indexed geometry with shared vertices');
-const size=bounds.getSize(new THREE.Vector3());
+const parking=nodes.get(750),local=new THREE.Box3();
+const invert=parking.matrixWorld.clone().invert();
+const low=[Infinity,Infinity,Infinity],point=new THREE.Vector3();
+for(const part of parking.children){
+  const a=part.geometry.attributes.position;
+  for(let i=0;i<a.count;i++){
+    point.fromBufferAttribute(a,i).applyMatrix4(part.matrixWorld).applyMatrix4(invert);
+    local.expandByPoint(point);
+    if(point.y>.14)continue;
+    const j=point.z<-.4?0:point.z>.4?1:2;
+    if(j===2&&point.x>-.24)continue;
+    point.applyMatrix4(parking.matrixWorld);
+    low[j]=Math.min(low[j],point.y);
+  }
+}
+const size=local.getSize(new THREE.Vector3());
 assert.ok(size.x>.5&&size.x<1.1&&size.z>1.8&&size.z<2.4,'Keep real motorcycle proportions');
 assert.ok(bounds.min.y>-9.40&&bounds.min.y<-9.30,'Tyres remain on the courtyard paving');
-for(const [id,expected] of [[750,'0115c010f2a239e8345ed380cdc26496bbfd52437372b06257ada92ddb8aed56'],[771,'c41b1104f53b53aa2ac3f2721f153f74e5beec90adcd6c3b0eb9af3f3a29897a']]){
-  assert.equal(createHash('sha256').update(JSON.stringify(manifest.nodes[id])).digest('hex'),expected,'Keep the parking root and adjacent courtyard geometry unchanged');
+
+assert.equal(manifest.revision,'moto53b');
+assert.equal(metadata.sourceSha256,'4d2b0e7b29ad6ad4bdc3aea86100ff08b0c96cfa1a9c85ce7de88c7378fe5153');
+assert.ok(metadata.isolatedLivery);
+assert.equal(parts.length,22);
+const up=new THREE.Vector3(0,1,0).transformDirection(parking.matrixWorld);
+const left=new THREE.Vector3(-1,0,0).applyAxisAngle(new THREE.Vector3(0,1,0),THREE.MathUtils.degToRad(24));
+assert.ok(up.dot(left)>.18&&up.dot(left)<.2,'Park leaning to rider left');
+const {paving,pavingNode}=manifest.statistics.exteriorRefinement.motorcycle53;
+for(const [i,p] of Object.values(metadata.parking.contacts).entries()){
+  const ray=new THREE.Raycaster(new THREE.Vector3(p[0],.1,-p[1])
+    .applyAxisAngle(new THREE.Vector3(0,1,0),THREE.MathUtils.degToRad(24))
+    .add(new THREE.Vector3(6.65,paving,-7.73)),new THREE.Vector3(0,-1,0));
+  const pavement=ray.intersectObjects([nodes.get(195),nodes.get(pavingNode)],false)[0];
+  assert.ok(pavement&&Math.abs(low[i]-pavement.point.y)<.0001,'Contact on solid pavement, excluding the transparent shadow');
 }
-for(const file of ['gsx52-albedo.png','gsx52-metalness.png']){
+const {outside,curtain,ceilings,cutaway}=pack.refs;
+const nav=createFlyNavigation(THREE,pack.world,[outside,curtain],outside);
+batchStaticGeometry(THREE,pack.world,[curtain,...ceilings,...cutaway]);
+const travel=(a,b)=>nav.canTravel(new THREE.Vector3(...a),new THREE.Vector3(...b));
+const route=[[-.32,1.56,-1.27],[-.32,1.56,-5],[6.65,1.56,-5],[6.65,-8.6,-5],[6.65,-8.6,-6.45]];
+for(const path of [route,[...route].reverse()]){
+  for(let i=1;i<path.length;i++){
+    const a=new THREE.Vector3(...path[i-1]),b=new THREE.Vector3(...path[i]);
+    const count=Math.ceil(a.distanceTo(b)/.025);
+    for(let n=0;n<count;n++)assert.ok(nav.canTravel(a.clone().lerp(b,n/count),a.clone().lerp(b,(n+1)/count)),'Fly to GSX and return through left pane');
+  }
+}
+for(const [a,b] of [
+  [[-.32,.5,-1.3],[-.32,.5,-3]],[[.95,1.5,-1.4],[.95,1.5,-3]],
+  [[0,1.56,-2],[0,1.56,-3]],[[6.6,-8,-4],[6.6,-10,-4]],
+  [[6.65,-8.6,-6.45],[6.65,-8.6,-7.8]],[[6,-8.2,-4],[6,-8.2,-2]],
+])assert.equal(travel(a,b),false,'Wall, sill, frame, ground and bike remain solid');
+for(const file of ['gsx53-albedo.png','gsx53-metalness.png','gsx53-contact.png']){
   const texture=manifest.textures.find(t=>t.webPath.endsWith(file));
   assert.ok(texture);assert.equal(texture.flipY,true);
-  assert.equal(texture.colorSpace,file.includes('albedo')?'srgb':'');
+  assert.equal(texture.colorSpace,file.includes('metalness')?'':'srgb');
 }
-console.log(`PASS motorcycle52: ${triangles} triangles, ${parts.length} material batches, ${vertices} indexed vertices; source fairings/UVs/parking retained.`);
+console.log(`PASS motorcycle53: ${triangles} triangles, ${parts.length} material batches, ${vertices} indexed vertices; left lean and three solid contacts; courtyard round trip.`);

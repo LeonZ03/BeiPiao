@@ -1,0 +1,37 @@
+{
+  "sourceSha256": "4d2b0e7b29ad6ad4bdc3aea86100ff08b0c96cfa1a9c85ce7de88c7378fe5153",
+  "sourceFile": "GSX250R.blend",
+  "sourceParts": 1537,
+  "evaluatedTriangles": 6424286,
+  "sourceRemeshPreserved": true,
+  "triangles": 319999,
+  "materials": 90,
+  "parking": {
+    "leanLeft": 11.0,
+    "pitch": -0.035209640860557556,
+    "standOutward": 18.888690814375877,
+    "standForward": 13,
+    "ground": -0.0018241985235363245,
+    "contacts": {
+      "Tire_Front": [
+        -0.011686909943819046,
+        0.7070459723472595,
+        -7.380731403827667e-08
+      ],
+      "Tire_Rear": [
+        -0.024345936253666878,
+        -0.7249928712844849,
+        0.0
+      ],
+      "SideStand_Foot": [
+        -0.31400400400161743,
+        0.08792147040367126,
+        -3.6088749766349792e-09
+      ]
+    }
+  },
+  "isolatedLivery": true,
+  "atlasSize": 3072,
+  "metalnessSize": 2048,
+  "revision": "gsx53"
+}

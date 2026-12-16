@@ -142,11 +142,12 @@ def box(name,center,size,mid,parent=192,bevel=.008):
         for li in f.loop_indices:
             v=o.data.vertices[o.data.loops[li].vertex_index].co;uv.data[li].uv=(v[axes[0]]*.4,v[axes[1]]*.4)
     o['purpose']=name;export(o);return o
-def save(revision,details):
+def save(revision,details,*,material_changes=(),texture_changes=()):
     for i,n in enumerate(before['nodes']):
         if i not in changed:assert n==data['nodes'][i],('Unrelated node',i)
-    assert before['materials']==data['materials'][:len(before['materials'])]
-    assert before['textures']==data['textures'][:len(before['textures'])]
+    for key, allowed in [('materials',material_changes),('textures',texture_changes)]:
+        for i, original in enumerate(before[key]):
+            if i not in allowed:assert original==data[key][i],('Unrelated descriptor',key,i)
     assert before['refs']==data['refs']
     assert before['geometries']==data['geometries'][:len(before['geometries'])]
     data['revision']=revision;data['statistics']['exteriorRefinement']=details
