@@ -32,6 +32,62 @@ function staticSweep(THREE,object){
     return false;
   };
 }
+// The only passage is around the free (left) edge of the inward-opening
+// upper sash. Work in the sash's own axes so its tilt and the gap survive.
+// Build invisible collision bounds once, before static mesh batching.
+function bayGlazing(THREE,world,clearance){
+  const frame=world.getObjectByName('bay-fixed-white-window-frame');
+  const sash=world.getObjectByName('inward-opening-window-sash');
+  const pane=sash?.children.find(o=>o.isMesh&&o.material.transparent);
+  const lower=frame?.getObjectByName('bay-lower-right-fixed-glass');
+  const left=frame?.getObjectByName('bay-left-fixed-glass');
+  if(!pane||!lower||!left)return null;
+
+  const fixed=[left,lower].map(o=>new THREE.Box3().setFromObject(o,true).expandByScalar(clearance));
+  const frameZ=fixed[0].min.z;
+  const toLocal=sash.matrixWorld.clone().invert();
+  pane.geometry.computeBoundingBox();
+  const glass=pane.geometry.boundingBox.clone().applyMatrix4(pane.matrix);
+  // Overlap the glazing bead slightly. The rendered sash leaves a 2.5 mm
+  // gap at the glass edge, which must not become a second flight route.
+  glass.expandByScalar(.003);
+  const leaf=new THREE.Box3().setFromObject(sash,true);
+  const back=new THREE.Vector3(leaf.min.x,0,frameZ).applyMatrix4(toLocal).z;
+  const {min,max}=glass;
+  const freeEdge=Math.min(...sash.children.filter(o=>o.isMesh).map(o=>{
+    o.geometry.computeBoundingBox();
+    return o.geometry.boundingBox.clone().applyMatrix4(o.matrix).min.x;
+  }));
+  // Bridge the head, bottom rail and hinge to the fixed frame. Leave the
+  // handle side open between the sash and the mullion.
+  const barriers=[glass,
+    new THREE.Box3(new THREE.Vector3(freeEdge,max.y,back),max.clone()),
+    new THREE.Box3(new THREE.Vector3(freeEdge,min.y,back),new THREE.Vector3(max.x,min.y,max.z)),
+    new THREE.Box3(new THREE.Vector3(max.x,min.y,back),max.clone())];
+  const area=new THREE.Box3(new THREE.Vector3(bay.left,bay.bottom,bay.backZ),
+                            new THREE.Vector3(bay.right,bay.top,leaf.max.z)).expandByScalar(clearance);
+  const localRay=new THREE.Ray(),last=new THREE.Vector3(),hit=new THREE.Vector3();
+  function intersects(box,ray,limit){
+    return box.containsPoint(ray.origin)||(ray.intersectBox(box,hit)!==null&&hit.distanceToSquared(ray.origin)<=limit);
+  }
+  return (segment,ray,end)=>{
+    if(!segment.intersectsBox(area))return false;
+    // Close even the hairline joints between the fixed frame and the reveal.
+    if(ray.direction.z!==0&&(ray.origin.z-frameZ)*(end.z-frameZ)<=0){
+      ray.at((frameZ-ray.origin.z)/ray.direction.z,hit).applyMatrix4(toLocal);
+      if(hit.x<=freeEdge||hit.x>=max.x||hit.y<=min.y||hit.y>=max.y)return true;
+    }
+    const d2=ray.origin.distanceToSquared(end);
+    for(const box of fixed)if(intersects(box,ray,d2))return true;
+    localRay.origin.copy(ray.origin).applyMatrix4(toLocal);
+    last.copy(end).applyMatrix4(toLocal);
+    localRay.direction.subVectors(last,localRay.origin).normalize();
+    const localD2=last.distanceToSquared(localRay.origin);
+    for(const box of barriers)if(intersects(box,localRay,localD2))return true;
+    return false;
+  };
+}
+
 // A 2 mm point, swept against actual indoor surfaces. Furniture is never a full-height column.
 export function createFlyNavigation(THREE,world,excluded=[],courtyard=null){
   const clearance=.002, meshes=[],dynamic=[],ray=new THREE.Raycaster(),dir=new THREE.Vector3(),end=new THREE.Vector3();
@@ -46,6 +102,8 @@ export function createFlyNavigation(THREE,world,excluded=[],courtyard=null){
     }
     o.children.forEach(child=>collect(child,moving));
   }collect(world);
+  const blocksWindow=courtyard&&bayGlazing(THREE,world,clearance);
+  if(!blocksWindow)courtyard=null; // Missing window data must not open the whole facade.
   // Only the furnished side of the courtyard is accessible. Keep the room's
   // thin sweep and the opaque sash, sill, mullions and bars in both directions.
   const yard=new THREE.Box3(new THREE.Vector3(-3.5,-9.27,-9.76),new THREE.Vector3(10,2.64,bay.backZ-clearance));
@@ -59,7 +117,7 @@ export function createFlyNavigation(THREE,world,excluded=[],courtyard=null){
     if(yard.intersectsBox(bounds))exterior.push({object:o,bounds,sweep:staticSweep(THREE,o)});
   });
   // A segment can cross the facade only through the reveal, even on a
-  // long input step. The pane itself is intentionally permeable in fly mode.
+  // long input step. Glazing and the sash are checked at their actual depth.
   const crossing=new THREE.Vector3();
   function inReveal(p){
     return p.x>bay.left+clearance&&p.x<bay.right-clearance&&
@@ -78,6 +136,7 @@ export function createFlyNavigation(THREE,world,excluded=[],courtyard=null){
     dir.subVectors(to,from);const distance=dir.length();if(distance<1e-8)return true;
     dir.divideScalar(distance);end.copy(to).addScaledVector(dir,clearance);segment.setFromPoints([from,end]);segment.expandByScalar(clearance);
     ray.set(from,dir);ray.near=0;ray.far=distance+clearance;
+    if(blocksWindow&&blocksWindow(segment,ray.ray,end))return false;
     if((!out||!wasOut)&&blocked(meshes))return false;
     return !(out||wasOut)||!blocked(exterior);
   }

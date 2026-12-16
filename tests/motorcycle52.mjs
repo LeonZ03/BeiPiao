@@ -93,13 +93,40 @@ const {outside,curtain,ceilings,cutaway}=pack.refs;
 const nav=createFlyNavigation(THREE,pack.world,[outside,curtain],outside);
 batchStaticGeometry(THREE,pack.world,[curtain,...ceilings,...cutaway]);
 const travel=(a,b)=>nav.canTravel(new THREE.Vector3(...a),new THREE.Vector3(...b));
-const route=[[-.32,1.56,-1.27],[-.32,1.56,-5],[6.65,1.56,-5],[6.65,-8.6,-5],[6.65,-8.6,-6.45]];
+// Walk up to the mullion, sidestep behind the tilted sash, then pass between bars.
+const route=[[-.11,1.56,-1.27],[-.11,1.56,-2.21],[.135,1.56,-2.21],[.135,1.56,-5],[6.65,1.56,-5],[6.65,-8.6,-5],[6.65,-8.6,-6.45]];
 for(const path of [route,[...route].reverse()]){
   for(let i=1;i<path.length;i++){
     const a=new THREE.Vector3(...path[i-1]),b=new THREE.Vector3(...path[i]);
     const count=Math.ceil(a.distanceTo(b)/.025);
-    for(let n=0;n<count;n++)assert.ok(nav.canTravel(a.clone().lerp(b,n/count),a.clone().lerp(b,(n+1)/count)),'Fly to GSX and return through left pane');
+    for(let n=0;n<count;n++)assert.ok(nav.canTravel(a.clone().lerp(b,n/count),a.clone().lerp(b,(n+1)/count)),'Fly to GSX and return through the handle-side gap');
   }
+}
+// Fixed glazing, tilted leaf, hairline frame joints, hinge and rails block
+// both directions. A short sprint step must not tunnel through thin glass.
+function blockedBothWays(a,b){
+  assert.equal(travel(a,b),false,`Window leak from ${a} to ${b}`);
+  assert.equal(travel(b,a),false,`Window leak from ${b} to ${a}`);
+}
+for(const [a,b] of [
+  [[-.32,1.56,-2.28],[-.32,1.56,-2.33]],
+  [[.4,.95,-2.28],[.4,.95,-2.33]],
+  [[.14,1.56,-2.14],[.14,1.56,-2.19]],
+  [[.65,1.56,-2.2],[.65,1.56,-2.25]],
+  [[-.7,1.9,-1.98],[-.25,1.55,-2.64]],
+  [[.19,1.38,-1.93],[.5,1.76,-2.67]],
+  [[.2,1.56,-2.21],[.2,1.1,-2.21]],
+  [[.2,1.56,-2.21],[.2,2.29,-2.21]],
+  [[.65,1.56,-2.28],[.77,1.56,-2.28]],
+  [[.135,1.49,-2.21],[.135,1.49,-2.6]],
+])blockedBothWays(a,b);
+for(let x=-.85;x<.78;x+=.025){
+  for(const y of [.89,1.21,1.56,1.95,2.223,2.297]){
+    blockedBothWays([x,y,-2.06],[x,y,-2.5]);
+  }
+}
+for(const z of [-2.19,-2.21,-2.23]){
+  assert.ok(travel([-.11,1.56,z],[.135,1.56,z]),'Do not seal the real gap');
 }
 for(const [a,b] of [
   [[-.32,.5,-1.3],[-.32,.5,-3]],[[.95,1.5,-1.4],[.95,1.5,-3]],
