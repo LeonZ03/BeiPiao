@@ -26,6 +26,17 @@ export function createSoftDaylight({THREE,renderer,scene,camera,sun,breeze}){
   renderer.info.autoReset=false;
   const target=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4});
   target.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
+  // Only used below the apartment on sustained slow pan frames. Reuse
+  // storage and restore full 4x MSAA as soon as the view becomes still.
+  let travelTarget=null,travelFrame=false;
+  function parkingTarget(){
+    if(!travelTarget){
+      travelTarget=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:0});
+      travelTarget.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
+    }
+    travelTarget.setSize(Math.ceil(target.width*.88),Math.ceil(target.height*.88));
+    return travelTarget;
+  }
   const bloomA=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:false});
   const bloomB=bloomA.clone(),volume=bloomA.clone();
   const screen=new THREE.Scene(),screenCamera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
@@ -105,6 +116,7 @@ export function createSoftDaylight({THREE,renderer,scene,camera,sun,breeze}){
         occ+=max(dot(normal,delta/max(distance,.0001))-.12,0.)*(1.-smoothstep(.025,radius,distance));}
       float ao=1.-contactStrength*occ/8.;color*=vec3(ao,mix(1.,ao,.93),mix(1.,ao,.84));
       color+=texture2D(bloom,vUv).rgb*.11;
+      if(cameraWorld[3].y> -4.5){
       vec3 air=texture2D(volume,vUv).rgb*.28;
       air+=(texture2D(volume,vUv+volumePixel).rgb+texture2D(volume,vUv-volumePixel).rgb+texture2D(volume,vUv+vec2(volumePixel.x,-volumePixel.y)).rgb+texture2D(volume,vUv+vec2(-volumePixel.x,volumePixel.y)).rgb)*.18;
       // Keep the approved shafts against indoor surfaces. A shallow outward
@@ -113,6 +125,7 @@ export function createSoftDaylight({THREE,renderer,scene,camera,sun,breeze}){
       float surfaceZ=(cameraWorld*vec4(p,1.)).z;
       float airVisibility=mix(.18,1.,smoothstep(-2.15,-1.80,surfaceZ));
       color+=air*airVisibility+texture2D(dust,vUv).rgb;
+      }
       // A soft optical aureole makes the physical 0.53-degree disc legible.
       // It stays on sky depth; it cannot float in front of leaves or walls.
       float separation=length(skyRay-sunDirection);
@@ -151,20 +164,30 @@ export function createSoftDaylight({THREE,renderer,scene,camera,sun,breeze}){
   const dust=createSunlitDust(THREE,renderer,camera,finish.uniforms);finish.uniforms.dust={value:dust.texture};
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
   function resize(){const size=renderer.getDrawingBufferSize(new THREE.Vector2());target.setSize(size.x,size.y);base?.setSize(size.x,size.y);baseReady=false;dust.resize(size.x,size.y);bloomA.setSize(Math.max(1,Math.ceil(size.x/4)),Math.max(1,Math.ceil(size.y/4)));bloomB.setSize(bloomA.width,bloomA.height);volume.setSize(bloomA.width,bloomA.height);finish.uniforms.resolution.value.copy(size);finish.uniforms.volumePixel.value.set(1.5/volume.width,1.5/volume.height);}
-  function composite(time,enabled){dust.draw(reducedMotion.matches?0:time,enabled);quad.material=finish;renderer.setRenderTarget(null);renderer.render(screen,screenCamera);}
+  function composite(time,enabled){if(camera.position.y> -4.5)dust.draw(reducedMotion.matches?0:time,enabled);quad.material=finish;renderer.setRenderTarget(null);renderer.render(screen,screenCamera);}
   function animate(time,enabled,motionChanged=false){
+    if(travelFrame){render(time,enabled);return;}
     if(reducedMotion.matches)return;
     const moving=motionChanged&&breeze?.active;
     if(!moving&&(!enabled||!dust.visible||time-lastAmbient<1/24))return;
     renderer.info.reset();if(moving)renderMovingObjects();composite(time,enabled);lastAmbient=time;
   }
-  function render(time=0,dustEnabled=true){
+  function render(time=0,dustEnabled=true,fast=false){
+    travelFrame=fast&&camera.position.y< -4.5;
+    const output=travelFrame?parkingTarget():target;
+    finish.uniforms.source.value=output.texture;
+    finish.uniforms.depth.value=output.depthTexture;
+    finish.uniforms.resolution.value.set(output.width,output.height);
     baseReady=false;statistics.fullFrames++;
     renderer.info.reset();
-    renderer.setRenderTarget(target);renderer.render(scene,camera);
+    renderer.setRenderTarget(output);renderer.render(scene,camera);
     finish.uniforms.sunMap.value=sun.shadow.map.texture;finish.uniforms.sunPower.value=sun.intensity;
-    quad.material=air;renderer.setRenderTarget(volume);renderer.render(screen,screenCamera);
-    quad.material=blur;blur.uniforms.source.value=target.texture;blur.uniforms.extract.value=1;blur.uniforms.stepUV.value.set(1.65/bloomA.width,0);renderer.setRenderTarget(bloomA);renderer.render(screen,screenCamera);
+    // The indoor shaft march ends 4.5 m from the eye. Below this level
+    // not one sample can be inside the room, even when looking up.
+    if(camera.position.y> -4.5){
+      quad.material=air;renderer.setRenderTarget(volume);renderer.render(screen,screenCamera);
+    }
+    quad.material=blur;blur.uniforms.source.value=output.texture;blur.uniforms.extract.value=1;blur.uniforms.stepUV.value.set(1.65/bloomA.width,0);renderer.setRenderTarget(bloomA);renderer.render(screen,screenCamera);
     blur.uniforms.source.value=bloomA.texture;blur.uniforms.extract.value=0;blur.uniforms.stepUV.value.set(0,1.65/bloomA.height);renderer.setRenderTarget(bloomB);renderer.render(screen,screenCamera);
     composite(time,dustEnabled);
   }

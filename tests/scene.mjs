@@ -16,7 +16,7 @@ const tools=new Map();let frame,renderedScene,renderedCamera;
 const doc={getElementById:el,createElement:tag=>tag==='canvas'?createCanvas(512,512):element(),querySelectorAll:()=>[],querySelector:s=>s==='dialog[open]'?null:element(),addEventListener:noop,modelContext:{registerTool:t=>tools.set(t.name,t)}};
 const events=new Map();const win={addEventListener:(name,fn)=>events.set(name,fn)};
 class Renderer {constructor(){this.shadowMap={};this.capabilities={getMaxAnisotropy:()=>4};this.info={render:{calls:0,triangles:0}};}setPixelRatio(){}setSize(){}async compileAsync(){}render(scene,camera){renderedScene=scene;renderedCamera=camera;}}
-class Loader {load(url){assert.ok(fs.existsSync(path.join(root,url)),`Missing texture ${url}`);const t=new THREE.Texture();t.userData.file=path.join(root,url);return t;} async loadAsync(url){return this.load(url);}}
+class Loader {load(url){assert.ok(fs.existsSync(path.join(root,url.split('?')[0])),`Missing texture ${url}`);const t=new THREE.Texture();t.userData.file=path.join(root,url.split('?')[0]);return t;} async loadAsync(url){return this.load(url);}}
 class Orbit {constructor(){this.target=new THREE.Vector3();}update(){}}
 const fetch=async url=>{const file=path.join(root,url.split('?')[0]);const b=fs.readFileSync(file);return new Response(b,{headers:{'Content-Length':String(b.length)}});};
 const context=vm.createContext({document:doc,window:win,console,fetch,Blob,Response,DecompressionStream,devicePixelRatio:1,innerWidth:1280,innerHeight:800,performance,setTimeout,clearTimeout,AbortController,matchMedia:()=>({matches:false,addEventListener:noop}),requestAnimationFrame:f=>{if(f.name==='tick')frame=f;else setImmediate(()=>f(performance.now()));}});
@@ -116,7 +116,9 @@ for(const name of ['wardrobe-left-handle','wardrobe-middle-handle','wardrobe-rig
  assert.ok(Math.min(c.r,c.g,c.b)>.4&&Math.max(c.r,c.g,c.b)-Math.min(c.r,c.g,c.b)<.06,'Photo handle finish is pale neutral grey, not dark brown');
 }
 const jambBounds=new THREE.Box3().setFromObject(renderedScene.getObjectByName('continuous-timber-head-jamb'),true);
-assert.ok(jambBounds.min.y<2.15&&jambBounds.max.y>2.24,'Timber head must overlap door top and header');
+// The current flush trim has three abutting courses (stop, jamb, casing).
+assert.ok(Math.abs(jambBounds.min.y-2.163)<.0001&&Math.abs(jambBounds.max.y-2.2075)<.0001,
+  'Timber head must meet both the top stop and the casing without a light gap');
 const mug=renderedScene.getObjectByName('photo-matched-monster-mug');assert.ok(mug);
 assert.ok(mug.position.z<-.37,'Mug should be left of laptop');assert.ok(mug.getObjectByName('hollow-ceramic-mug'));assert.ok(mug.getObjectByName('inner-rim-message'));
 assert.ok(!fs.existsSync(path.join(root,'assets/reference-monster-mug.jpg')),'Do not publish the full reference photograph');

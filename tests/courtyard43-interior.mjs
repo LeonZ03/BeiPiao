@@ -120,9 +120,9 @@ const interactionIds=new Set();
 for(const interaction of manifest.interactions){
   assert.ok(!interactionIds.has(interaction.id),'Interaction ids are unique');interactionIds.add(interaction.id);
   assert.ok(manifest.nodes[interaction.node]);
-  assert.ok(['hinge','curtain','switch','lock'].includes(interaction.kind));
+  assert.ok(['hinge','curtain','switch','lock','laptop'].includes(interaction.kind));
   assert.ok(['x','y','z'].includes(interaction.axis));
-  if(interaction.kind==='hinge')assert.ok(Number.isFinite(interaction.openAngle)&&Math.abs(interaction.openAngle)>0&&Math.abs(interaction.openAngle)<=Math.PI);
+  if(['hinge','laptop'].includes(interaction.kind))assert.ok(Number.isFinite(interaction.openAngle)&&Math.abs(interaction.openAngle)>0&&Math.abs(interaction.openAngle)<=Math.PI);
 }
 for(const id of ['wardrobeFar','wardrobeNear','curtain-left','curtain-right','entry-door','entry-lock','ceiling-switch'])assert.ok(interactionIds.has(id),`Missing ${id}`);
 assert.ok(!interactionIds.has('curtain'),'Actual curtain picking must have separate owners');
@@ -233,22 +233,23 @@ assert.ok(!manifest.nodes.some(node=>/spare.?chair/i.test(node.name)),'Keep the 
 for(const name of [...names].filter(name=>/^C43_(BedFootCap|DeskFoot|ChairRubberFoot)/.test(name)))near(bounds(name).min.y,0,'Ground contact '+name);
 const pillow=bounds('C43_CottonPillow'),sheet=bounds('C43_DrapedWhiteSheet'),duvet=bounds('C43_FloralDuvet');
 // Small objects must share actual world-space support after source transforms.
-const bottle=bounds('C43_Ribbed_water_bottle'),bottleCap=bounds('C43_Bottle_cap'),cup=bounds('C43_Plastic_cup'),packet=bounds('C43_Tissue_packet');
+const bottle=bounds('C43_Ribbed_water_bottle'),bottleCap=bounds('C43_Bottle_cap'),cup=bounds('C43_Plastic_cup'),packet=bounds('C43_Reuse24_softpack-gingham-rounded-sides');
 for(const [name,box] of [['bottle',bottle],['cup',cup],['tissue packet',packet]])near(box.min.y,fullCap.max.y,name+' rests on the counter',.0005);
 near(bottle.getCenter(new THREE.Vector3()).x,bottleCap.getCenter(new THREE.Vector3()).x,'Bottle cap remains concentric after relocation',.001);
 assert.ok((bottleCap.max.y-bottle.min.y)/(bottle.max.x-bottle.min.x)>3.6,'1.5 L bottle retains the slender product silhouette');
 assert.equal(byName('C43_Bottle_water').userData.fillFraction,.75,'Bottle retains three-quarter water volume');
 assert.equal(byName('C43_Bottle_water').userData.nominalCapacityL,1.5);
-assert.ok(names.has('C43_Nongfu16_logo_main')&&names.has('C43_Nongfu16_english'),'Product front label includes mountain and bilingual brand');
+const sleeve=byName('C43_Bottle_label');
+assert.ok(sleeve.material.map&&sleeve.geometry.attributes.uv,'Printed wraparound label uses its UV mapped artwork');
 assert.ok(bottleCap.min.y<bottle.max.y&&bottleCap.max.y>bottle.max.y,'Cap physically overlaps the bottle neck');
 assert.ok(bottle.max.x<cup.min.x&&cup.max.x<packet.min.x,'Photo-supported bottle, cup, packet order');
-for(const name of ['C43_Tissue_0','C43_Tissue_1'])near(bounds(name).min.y,packet.max.y,'Paper emerges from packet opening',.001);
+for(const name of ['C43_Reuse24_raised-folded-tissue-0','C43_Reuse24_raised-folded-tissue-1'])near(bounds(name).min.y,packet.max.y,'Paper emerges from packet opening',.001);
 assert.ok(byName('C43_Plastic_cup').material.opacity>=.15&&byName('C43_Plastic_cup').material.opacity<.35&&!byName('C43_Plastic_cup').material.depthWrite,'Cup has readable translucent walls without opaque depth occlusion');
 assert.ok(byName('C43_Floor_RedBrown_Boards').material.roughnessMap,'Timber finish has restrained spatial roughness');
 assert.ok(byName('C43_Floor_RedBrown_Boards').geometry.attributes.uv1,'Floor contact bake UV1 survives finish changes');
 assert.ok(!names.has('C43_Bottle_label_band'),'Label colours share one surface, without near-coplanar overlay');
 assert.ok(pillow.min.y>=sheet.max.y-.001&&pillow.min.y-sheet.max.y<.003,'Pillow rests on the sheet');
-assert.ok(sheet.min.y>.45&&duvet.min.y>=sheet.max.y+.001,'Short sheet and quilt do not hang below the bed');
+assert.ok(sheet.min.y>.45&&duvet.min.y>=sheet.max.y&&duvet.min.y-sheet.max.y<.003,'Short sheet and quilt do not hang below the bed');
 // Local quilt accumulations may be as high as the pillow; judge the pillow's
 // own loft/support instead of forcing every quilt fold below its top.
 assert.ok(pillow.max.y-pillow.min.y>.10&&pillow.max.y-pillow.min.y<.18,'Pillow keeps a soft, bounded loft');

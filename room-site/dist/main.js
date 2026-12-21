@@ -4,11 +4,11 @@ import * as THREE from 'three';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {Reflector} from './vendor/Reflector.js';
 import {createAfternoon} from './afternoon.js?v=wardrobe30';
-import {installSoftSunShadows,createSoftDaylight} from './soft-daylight.js?v=sunview34h';
+import {installSoftSunShadows,createSoftDaylight} from './soft-daylight.js?v=yard58';
 import {createFlyNavigation,batchStaticGeometry} from './navigation.js?v=gap55';
 import {createInteractions} from './interactions.js?v=contact33';
 import {createRoomAudio} from './room-audio.js?v=audio5';
-import {loadBlenderRoom} from './blender-room.js?v=moto54';
+import {loadBlenderRoom} from './blender-room.js?v=yard58';
 import {reportRoomLoading,finishRoomLoading,nextPaint} from './room-loading.js?v=viewer26';
 import {createCurtainController} from './curtain.js?v=curtain23d';
 import {createRoomBreeze} from './room-breeze.js?v=contact33';
@@ -68,7 +68,52 @@ const daylight=createSoftDaylight({THREE,renderer,scene,camera,sun,breeze});
 const lamp=new THREE.PointLight('#ffdca5',0,6,2);const lampBounds=new THREE.Box3().setFromObject(diffuser);lampBounds.getCenter(lamp.position);lamp.position.y=lampBounds.min.y-.20;scene.add(lamp);
 const bathLight=new THREE.PointLight('#f0f5ed',3.3,4,2);bathLight.position.set(-.55,2.30,2.48);scene.add(bathLight);
 const navigation=createFlyNavigation(THREE,world,[outside,curtain],outside);
+// The fixed collision mesh stays independent of visual level transitions.
+const parkingLevels=new Map(),streetBackground=[],crowns=[];
+const yardFrustum=new THREE.Frustum(),yardMatrix=new THREE.Matrix4();
+outside.traverse(o=>{
+  if(o.userData.yardSurround)streetBackground.push(o);
+  // The spherical bound of an instance set reaches the road even when its
+  // lowest leaf is several floors higher. Keep the full wind envelope.
+  if(o.visible&&o.isInstancedMesh&&o.name==='summer-leaf-canopy'){
+    crowns.push({o,box:new THREE.Box3().setFromObject(o).expandByScalar(.2)});
+  }
+  if(o.userData.revision?.startsWith('yard'))o.receiveShadow=false;
+  // Render distant fills after the near pavement and masonry for early depth rejection.
+  if(o.userData.blenderNode===193||o.name?.startsWith('yard56-distance-')||o.userData.yardSurround)o.renderOrder=3;
+  const {yardProxy,yardDetail}=o.userData;
+  if(!yardProxy&&!yardDetail)return;
+  if(!parkingLevels.has(o.parent)){
+    const center=o.parent===outside?new THREE.Vector3(3.5,-9,-7):o.parent.getWorldPosition(new THREE.Vector3());
+    parkingLevels.set(o.parent,{center,objects:[],near:false});
+  }
+  parkingLevels.get(o.parent).objects.push(o);
+});
+function updateParking(){
+  const below=mode==='walk'&&camera.position.y< -3;
+  if(below){
+    camera.updateMatrixWorld();
+    yardFrustum.setFromProjectionMatrix(yardMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  }
+  for(const {o,box} of crowns)o.visible=!below||yardFrustum.intersectsBox(box);
+  for(const obj of streetBackground)obj.visible=mode==='walk'&&(camera.position.z< -2.35||curtainAmount>.025);
+  for(const [parent,level] of parkingLevels){
+    const range=(parent===outside?13:8)+(level.near?1:0);
+    const near=mode==='walk'&&camera.position.y< -3&&camera.position.distanceToSquared(level.center)<range*range;
+    if(near===level.near)continue;
+    level.near=near;
+    for(const obj of level.objects)obj.visible=level.near===!!obj.userData.yardDetail;
+  }
+}
 const batchedMeshes=batchStaticGeometry(THREE,world,[curtain,...cutaway,...ceilings]);
+// The solar shadow camera covers the bedroom, never the parking level.
+// Road-level visibility is supplied by the yard bake instead.
+outside.traverse(o=>{
+  if(o.isMesh&&(o.material?.userData?.yardSurface||o.userData.motorcycle53)){
+    o.receiveShadow=false;
+    if(o.material.userData.yardSurface==='paving')o.renderOrder=-1;
+  }
+});
 renderer.shadowMap.needsUpdate=true;
 reportRoomLoading(95,'正在准备光影');await nextPaint();
 const orbit=new OrbitControls(camera,canvas);orbit.enabled=false;orbit.enableDamping=true;orbit.minDistance=3;orbit.maxDistance=12;orbit.maxPolarAngle=Math.PI*.46;orbit.target.set(-.3,.65,.7);
@@ -122,6 +167,7 @@ $('helpBtn').onclick=()=>showDialog('helpDialog');
 document.querySelectorAll('dialog').forEach(d=>{d.querySelectorAll('.close,.close-action').forEach(b=>b.onclick=()=>d.close());d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});});
 function resize(){const w=$('app').clientWidth,h=$('app').clientHeight;if(w<=0||h<=0)return;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);daylight.resize();renderSignature='';}window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);window.addEventListener('orientationchange',()=>requestAnimationFrame(resize));
 const renderProbe=createRenderProbe();
+let lastFullDraw=-Infinity,slowParkingFrames=0;
 function tick(now){
   requestAnimationFrame(tick);
   const dt=Math.min((now-last)/1000,.05);last=now;
@@ -140,8 +186,9 @@ function tick(now){
   curtainAmount+=(target-curtainAmount)*Math.min(dt*5,1);
   if(Math.abs(target-curtainAmount)<.0001)curtainAmount=target;
   // Outside the glass, daylight no longer depends on the indoor curtain.
+  updateParking();
   const outsideLight=mode==='walk'?THREE.MathUtils.smoothstep(-camera.position.z,2.36,3.25):0;
-  updateCurtain(curtainAmount);setCurtainLight(THREE.MathUtils.lerp(curtainAmount,1,outsideLight));daylight.setCurtain(curtainAmount);updateIndirect(curtainAmount);
+  updateCurtain(curtainAmount);setCurtainLight(THREE.MathUtils.lerp(curtainAmount,1,outsideLight));daylight.setCurtain(THREE.MathUtils.lerp(curtainAmount,1,outsideLight));updateIndirect(curtainAmount);
   const laptopChanged=laptop.update(dt);
   const doorChanged=wardrobe.update(dt);
   if(doorChanged||laptopChanged){navigation.updateDynamic();renderer.shadowMap.needsUpdate=true;}
@@ -151,7 +198,12 @@ function tick(now){
   const signature=[mode,...camera.position.toArray(),...camera.quaternion.toArray(),Math.round(curtainAmount*10000),lightOn,innerWidth,innerHeight,interactions.active,wardrobe.revision,laptop.revision,breeze.enabled,breeze.visibilityMask,breeze.staticContactRevision,breeze.contactReviewEnabled].join('/');
   const dustEnabled=mode==='walk'&&curtainAmount>.1;
   if(signature!==renderSignature||interactions.active){
-    renderSignature=signature;daylight.render(breeze.time,dustEnabled);
+    const interval=now-lastFullDraw;
+    lastFullDraw=now;
+    if(camera.position.y>= -4.5||interval>180)slowParkingFrames=0;
+    else if(interval>36)slowParkingFrames=Math.min(6,slowParkingFrames+1);
+    else if(interval<24)slowParkingFrames=Math.max(0,slowParkingFrames-1);
+    renderSignature=signature;daylight.render(breeze.time,dustEnabled,slowParkingFrames>=3);
   }else daylight.animate?.(breeze.time,dustEnabled,motionChanged);
 }
 manager.onError=url=>{toast('一张材质未能载入，刷新页面可重试');console.warn('Texture failed',url);};

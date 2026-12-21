@@ -217,6 +217,10 @@ def export_interior(progress=None):
             texcoords = [d.uv.copy() for d in uv.data]
             texcoords1 = [d.uv.copy() for d in uv1.data] if uv1 else None
             for tri in mesh.loop_triangles:
+                # Some imported static seam rings have duplicate end points.
+                # Do not emit a draw index for a collapsed triangle.
+                if not keys and tri.area <= 5e-13:
+                    continue
                 if not groups or groups[-1]['materialIndex'] != tri.material_index:
                     groups.append(dict(start=len(indices), count=0, materialIndex=tri.material_index))
                 for li in tri.loops:

@@ -58,7 +58,7 @@ const size=local.getSize(new THREE.Vector3());
 assert.ok(size.x>.5&&size.x<1.1&&size.z>1.8&&size.z<2.4,'Keep real motorcycle proportions');
 assert.ok(bounds.min.y>-9.40&&bounds.min.y<-9.30,'Tyres remain on the courtyard paving');
 
-assert.equal(manifest.revision,'moto54');
+assert.equal(manifest.revision,'yard58');
 assert.equal(metadata.sourceSha256,'4d2b0e7b29ad6ad4bdc3aea86100ff08b0c96cfa1a9c85ce7de88c7378fe5153');
 assert.ok(metadata.isolatedLivery);
 assert.deepEqual(metadata.seatPanels,manifest.statistics.exteriorRefinement.motorcycle53.seatPanels);
@@ -137,7 +137,7 @@ for(const file of ['gsx53-albedo.png','gsx53-metalness.png','gsx53-contact.png']
   const texture=manifest.textures.find(t=>t.webPath.endsWith(file));
   assert.ok(texture);assert.equal(texture.flipY,true);
   if(!file.includes('contact')){
-    assert.equal(texture.revision,manifest.revision);
+    assert.equal(texture.revision,metadata.revision.replace('gsx','moto'));
     const source=new URL('../rooms/yongwang-jiayuan/assets/motorcycle/textures/'+file,import.meta.url);
     assert.ok(fs.readFileSync(new URL(file,base)).equals(fs.readFileSync(source)));
   }

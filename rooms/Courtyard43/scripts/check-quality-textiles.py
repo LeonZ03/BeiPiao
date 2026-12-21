@@ -6,7 +6,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 scene=bpy.context.scene
-assert scene.get('web_revision') in ('courtyard43-interior19','courtyard43-interior20','courtyard43-interior21')
+assert scene.get('web_revision') in ('courtyard43-interior19','courtyard43-interior20','courtyard43-interior21','courtyard43-interior44')
 ROOT=Path(__file__).resolve().parents[3]
 OUT=ROOT/'analysis/Courtyard43/quality21'/scene['web_revision']
 OUT.mkdir(parents=True,exist_ok=True)

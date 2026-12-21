@@ -10,6 +10,37 @@ const manifest=JSON.parse(fs.readFileSync(new URL('scene.json',url)));
 const bytes=fs.readFileSync(new URL('geometry.bin',url));
 const pack=parseBlenderRoom(THREE,manifest,bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),manifest.textures.map(()=>new THREE.Texture()));
 const nodes=new Map();pack.world.traverse(o=>nodes.set(o.userData.blenderNode,o));pack.world.updateMatrixWorld(true);
+// The parking LOD must share each detailed vehicle mesh and touch the
+// correct paving height, independently of the old distant proxy.
+const yard=manifest.statistics.exteriorRefinement.yard56;
+assert.ok(manifest.textures[yard.shade].webPath.endsWith('yard56-canopy-contact.png'));
+assert.equal(manifest.textures[yard.shade].colorSpace,'');
+for(const group of [yard.parkingRoots.slice(0,3),yard.parkingRoots.slice(3)]){
+  const references=nodes.get(group[0]).children.filter(o=>o.userData.yardDetail).map(o=>o.geometry);
+  assert.ok(references.length>=5);
+  for(const id of group){
+    const children=nodes.get(id).children;
+    const detail=children.filter(o=>o.userData.yardDetail);
+    assert.ok(children.some(o=>o.userData.yardProxy&&o.visible));
+    assert.equal(detail.length,references.length);
+    assert.ok(detail.every((o,i)=>!o.visible&&o.geometry===references[i]&&!o.castShadow));
+    const ground=id<735?-9.3825:-9.3965;
+    for(const finish of ['rubber','oxidized steel']){
+      const solid=detail.find(o=>o.material.userData.surfaceFinish==='Yard / '+finish);
+      assert.ok(Math.abs(new THREE.Box3().setFromObject(solid,true).min.y-ground)<.0002,'Wheel and stand touch paving '+id);
+    }
+    const distant=new THREE.Box3();
+    for(const o of children.filter(o=>o.userData.yardProxy))distant.union(new THREE.Box3().setFromObject(o,true));
+    assert.ok(Math.abs(distant.min.y-ground)<.0002,'Distant vehicle stays grounded '+id);
+  }
+}
+for(const id of [195,251,641,751]){
+  const mat=nodes.get(id).material,lib=mat.isMeshPhysicalMaterial?THREE.ShaderLib.physical:THREE.ShaderLib.standard;
+  const shader={uniforms:{},vertexShader:lib.vertexShader,fragmentShader:lib.fragmentShader};
+  mat.onBeforeCompile(shader);
+  assert.ok(shader.vertexShader.includes('varying vec3 yardP;')&&shader.fragmentShader.includes('texture2D(yardShadow'));
+  assert.ok(shader.uniforms.yardShadow.value.isTexture);
+}
 const trees=[644,649,654].map(id=>nodes.get(id));
 assert.equal(trees.reduce((n,o)=>n+o.count,0),48209);
 assert.equal(manifest.statistics.exteriorRefinement.leafCount,48209);

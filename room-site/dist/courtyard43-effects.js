@@ -1,4 +1,4 @@
-import {COURTYARD_LOOK as LOOK} from './courtyard43-look.js?v=balcony35';
+import {COURTYARD_LOOK as LOOK} from './courtyard43-look.js?v=north44';
 // Courtyard-specific geometry batching, real-surface navigation and neutral
 // lighting. No Yongwang layout, vegetation, time-of-day or particle assumptions.
 import {installSoftSunShadows} from './soft-daylight.js?v=breeze28';
@@ -62,6 +62,58 @@ export function installCourtyardCurtainTransmission(material){
   material.needsUpdate=true;
 }
 
+// R holds short-range visibility, G/B the diffuse response of each half
+// of the balcony. Only two uniforms change when a curtain moves.
+function installNorthBake(THREE,material,aperture){
+  const floor=material.userData.northBake==='Floor_RedBrown_Boards';
+  const bedding=material.userData.northBake==='FloralDuvet';
+  const previous=material.onBeforeCompile,key=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>key+'-north44-'+Number(floor)+'-'+Number(bedding);
+  material.onBeforeCompile=(s,renderer)=>{
+    previous.call(material,s,renderer);
+    s.uniforms.northAperture=aperture;
+    const fn=THREE.ShaderChunk.lights_fragment_maps.replace('lightMapTexel.rgb * lightMapIntensity',`
+      vec3(1.085,.965,.84)*dot(lightMapTexel.gb,northAperture)*smoothstep(.0,.82,lightMapTexel.r)*${LOOK.diffuseGain.toFixed(4)}
+    `);
+    s.fragmentShader='uniform vec2 northAperture;\n'+s.fragmentShader.replace('#include <lights_fragment_maps>',fn);
+    // Let the baked transfer modulate the two unshadowed window fills too.
+    // Cotton receives the broad window from the side; use the post-morph normal.
+    s.fragmentShader=s.fragmentShader.replace('#include <aomap_fragment>',`
+      float aperturePower=max(northAperture.x,northAperture.y);
+      float contactWeight=smoothstep(.03,.93,lightMapTexel.r);
+      float localSky=smoothstep(.11,.8,lightMapTexel.g+lightMapTexel.b);
+      reflectedLight.directDiffuse*=mix(1.,(.43+.57*contactWeight)*(.65+.35*localSky),aperturePower);
+      reflectedLight.indirectDiffuse*=mix(1.,.72+.32*localSky,aperturePower);
+      ${bedding?`
+        vec3 bedNormal=inverseTransformDirection(normal,viewMatrix);
+        float sideDot=dot(bedNormal,normalize(vec3(.34,.52,-.80)));
+        reflectedLight.indirectDiffuse*=mix(1.,clamp(.64+sideDot*.68,.37,1.34),aperturePower);
+      `:''}
+      #include <aomap_fragment>
+    `);
+    if(!floor)return;
+    // Broad reflection of the real aperture on the satin boards. Ray to the
+    // balcony plane in world coordinates, attenuated by static occlusion.
+    s.vertexShader='varying vec3 plankPos;\n'+s.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      plankPos=(modelMatrix*vec4(transformed,1.)).xyz;
+    `);
+    s.fragmentShader='varying vec3 plankPos;\n'+s.fragmentShader.replace('#include <aomap_fragment>',`
+      vec3 eyeRay=normalize(plankPos-cameraPosition);
+      vec3 reflectedRay=reflect(eyeRay,inverseTransformDirection(normal,viewMatrix));
+      float run=plankPos.z/max(.04,-reflectedRay.z);
+      vec2 hitPoint=plankPos.xy+reflectedRay.xy*run;
+      float leftLight=(1.-smoothstep(.22,.96,abs(hitPoint.x+.19)))*smoothstep(.1,.76,hitPoint.y);
+      float rightLight=(1.-smoothstep(.24,1.,abs(hitPoint.x-.79)))*smoothstep(.72,1.53,hitPoint.y);
+      float glassLight=dot(vec2(leftLight,rightLight),northAperture)*(1.-smoothstep(2.0,3.08,hitPoint.y));
+      float wetness=clamp(1.48-roughnessFactor*2.4,.0,1.);
+      reflectedLight.indirectSpecular+=vec3(.97,.925,.875)*glassLight*wetness*smoothstep(.05,.44,-reflectedRay.z)
+          *smoothstep(.05,.4,lightMapTexel.g+lightMapTexel.b)*${LOOK.floorReflection.toFixed(4)};
+      #include <aomap_fragment>
+    `);
+  };
+}
+
 export function createCourtyardLighting(THREE,scene,renderer,materials){
   installSoftSunShadows(THREE);renderer.shadowMap.type=THREE.PCFShadowMap;
   const studio=new THREE.Scene();studio.background=new THREE.Color('#b7c3ca');
@@ -75,11 +127,27 @@ export function createCourtyardLighting(THREE,scene,renderer,materials){
   // Close that contribution continuously with the blackout panels; keep the
   // dark-floor response when shut instead of lifting the whole room uniformly.
   const groundClosed=new THREE.Color(LOOK.groundClosedColor),groundOpen=new THREE.Color(LOOK.groundOpenColor);
+  const aperture={value:new THREE.Vector2()};
+  for(const mat of materials)if(mat.userData?.northBake)installNorthBake(THREE,mat,aperture);
+  // Blockout fabric diffuses the nearby fill over each fold.
+  for(const mat of materials)if(mat.userData?.blackoutCurtain){
+    const previous=mat.onBeforeCompile;
+    mat.onBeforeCompile=(s,r)=>{
+      previous.call(mat,s,r);
+      s.fragmentShader=s.fragmentShader.replace('#include <aomap_fragment>',`
+        reflectedLight.directDiffuse=reflectedLight.directDiffuse/(1.+reflectedLight.directDiffuse*3.);
+        reflectedLight.directSpecular*=.24;
+        reflectedLight.indirectDiffuse*=1.34;
+        #include <aomap_fragment>
+      `);
+    };
+    mat.customProgramCacheKey=()=>'north44-blackout';
+  }
   const sky=new THREE.HemisphereLight(LOOK.skyColor,groundClosed,.29);sky.name='C43_Diffuse_Sky';scene.add(sky);
   // User-confirmed north balcony, weak diffuse sky. No direct solar light or
   // sun position is inferred from the bright camera exposure in the photos.
   const daylight=new THREE.DirectionalLight(LOOK.daylightColor,.3);daylight.name='C43_North_Daylight';daylight.position.set(-.4,4.8,-4);daylight.target.position.set(.25,.4,1.3);daylight.castShadow=true;daylight.shadow.intensity=LOOK.daylightShadow;daylight.shadow.mapSize.set(2048,2048);Object.assign(daylight.shadow.camera,{left:-3.5,right:3.5,top:3.6,bottom:-3.4,near:.1,far:14});daylight.shadow.normalBias=.002;daylight.shadow.bias=-.00006;daylight.shadow.camera.updateProjectionMatrix();scene.add(daylight,daylight.target);
-  const windowFills=[-.22,.91].map((x,i)=>{const light=new THREE.PointLight('#e5edf5',.3,6,2);light.name=`C43_Window_Fill_${i===0?'Left':'Right'}`;light.position.set(x,1.88,-.25);scene.add(light);return light;});
+  const windowFills=[-.22,.91].map((x,i)=>{const light=new THREE.PointLight('#e5edf5',.3,6,2);light.name=`C43_Window_Fill_${i===0?'Left':'Right'}`;light.position.set(x,1.64,-.19);scene.add(light);return light;});
   const bounce=new THREE.PointLight(LOOK.bounceColor,.18,6,1);bounce.name='C43_Interior_Bounce';bounce.position.set(-.7,1.2,1.3);scene.add(bounce);
   // Keep one ceiling shadow source. The three photographed bedhead downlights
   // use short non-shadow cones; they do not allocate three more shadow maps.
@@ -90,7 +158,7 @@ export function createCourtyardLighting(THREE,scene,renderer,materials){
   const bedheadLights=[.60,1.45,2.30].map((z,i)=>{const light=new THREE.SpotLight('#fff0d8',0,2.8,.65,.65,2);light.name=`C43_Bedhead_Downlight_${i}`;light.position.set(-1.885,2.545,z);light.target.position.set(-1.70,1.10,z);scene.add(light,light.target);return light;});
   const fixtureMaterials=materials.filter(m=>m.name?.includes('Downlight')||m.userData?.lightFixture),clothMaterials=materials.filter(m=>m.userData.curtainBacklight);
   for(const material of clothMaterials)installCourtyardCurtainTransmission(material);
-  function update(curtainOpen,lightOn,sides={left:curtainOpen,right:curtainOpen}){const clamp=value=>Math.max(0,Math.min(1,value)),a=clamp(curtainOpen),left=clamp(sides.left??a),right=clamp(sides.right??a);scene.environmentIntensity=LOOK.environmentBase+LOOK.environmentGain*a+(lightOn?.06:0);sky.intensity=LOOK.skyBase+LOOK.skyGain*a;sky.groundColor.copy(groundClosed).lerp(groundOpen,a);daylight.intensity=LOOK.daylightBase+LOOK.daylightGain*a;windowFills[0].intensity=LOOK.windowBase+LOOK.windowGain*left;windowFills[1].intensity=LOOK.windowBase+LOOK.windowGain*right;bounce.intensity=LOOK.bounceBase+LOOK.bounceGain*a+(lightOn?.13:0);ceiling.intensity=lightOn?4.8:0;for(const light of bedheadLights)light.intensity=lightOn?.65:0;for(const m of fixtureMaterials)m.emissiveIntensity=lightOn?1.15:0;for(const m of clothMaterials){const openness=m.userData.curtainSide==='left'?left:m.userData.curtainSide==='right'?right:a;m.emissiveIntensity=.045*(1-openness);}renderer.shadowMap.needsUpdate=true;}
+  function update(curtainOpen,lightOn,sides={left:curtainOpen,right:curtainOpen}){const clamp=value=>Math.max(0,Math.min(1,value)),a=clamp(curtainOpen),left=clamp(sides.left??a),right=clamp(sides.right??a);aperture.value.set(left,right);scene.environmentIntensity=LOOK.environmentBase+LOOK.environmentGain*a+(lightOn?.06:0);sky.intensity=LOOK.skyBase+LOOK.skyGain*a;sky.groundColor.copy(groundClosed).lerp(groundOpen,a);daylight.intensity=LOOK.daylightBase+LOOK.daylightGain*a;windowFills[0].intensity=LOOK.windowBase+LOOK.windowGain*left;windowFills[1].intensity=LOOK.windowBase+LOOK.windowGain*right;bounce.intensity=LOOK.bounceBase+LOOK.bounceGain*a+(lightOn?.13:0);ceiling.intensity=lightOn?4.8:0;for(const light of bedheadLights)light.intensity=lightOn?.65:0;for(const m of fixtureMaterials)m.emissiveIntensity=lightOn?1.15:0;for(const m of clothMaterials){const openness=m.userData.curtainSide==='left'?left:m.userData.curtainSide==='right'?right:a;m.emissiveIntensity=.045*(1-openness);}renderer.shadowMap.needsUpdate=true;}
   update(0,false);return{update,daylight,dispose(){environment.dispose();}};
 }
 

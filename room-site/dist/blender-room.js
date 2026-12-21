@@ -1,10 +1,11 @@
 // Geometry, placements, PBR surfaces and pivots come from the editable Blender
 // project. The browser only uploads the evaluated meshes and animates objects.
-import {installExteriorSurface} from './exterior-surface.js?v=exterior31';
+import {installExteriorSurface} from './exterior-surface.js?v=yard58';
 import {loadRoomBinary} from './room-binary.js?v=pages1';
 export function parseBlenderRoom(THREE,manifest,buffer,textures){
   if(manifest.format!=='blender-room-pack-1')throw new Error('Unsupported room asset');
   const array=a=>new ({Float32Array,Uint32Array,Uint16Array,Int16Array}[a.type])(buffer,a.offset,a.length);
+  const yard=manifest.statistics.exteriorRefinement?.yard56;
   const materials=manifest.materials.map(desc=>{
     const Constructor=THREE[desc.type];if(!Constructor)throw new Error('Unknown room material '+desc.type);
     const m=new Constructor();
@@ -21,7 +22,7 @@ export function parseBlenderRoom(THREE,manifest,buffer,textures){
       `);};
       m.customProgramCacheKey=()=> 'woven-curtain-backlight-v1';
     }
-    installExteriorSurface(m);
+    installExteriorSurface(m,yard,textures,yard?.motorcycleMaterials.includes(desc.id));
     return m;
   });
   const geometries=manifest.geometries.map(desc=>{
@@ -52,7 +53,7 @@ export function parseBlenderRoom(THREE,manifest,buffer,textures){
       if(desc.instanceColor)o.instanceColor=new THREE.InstancedBufferAttribute(array(desc.instanceColor),3);
       if(o.isInstancedMesh){o.computeBoundingBox();o.computeBoundingSphere();}
     }
-    o.name=desc.name;o.userData={...desc.userData};o.visible=desc.visible;
+    o.name=desc.name;o.userData={...desc.userData};o.visible=desc.visible&&!o.userData.yardDetail;
     o.castShadow=desc.castShadow;o.receiveShadow=desc.receiveShadow;o.renderOrder=desc.renderOrder;o.frustumCulled=desc.frustumCulled;
     o.matrix.fromArray(desc.matrix);o.matrix.decompose(o.position,o.quaternion,o.scale);return o;
   });
@@ -64,7 +65,7 @@ export function parseBlenderRoom(THREE,manifest,buffer,textures){
 
 export async function loadBlenderRoom(THREE,manager,onProgress=()=>{}){
   onProgress(3,'正在读取房间');
-  const response=await fetch('./assets/full-room/scene.json?v=moto54');
+  const response=await fetch('./assets/full-room/scene.json?v=yard58');
   if(!response.ok)throw new Error('Room manifest '+response.status);
   const manifest=await response.json();
   let geometryProgress=0,textureCount=0;
