@@ -27,7 +27,9 @@ const compiled=breeze.objects.map(object=>{
   assert.ok(shader.vertexShader.includes('breezeTime'));
   if(object.userData.curtainShapeKey){
     assert.deepEqual(shader.uniforms.breezeCurtainBounds.value.toArray(),[object.userData.closedLeft,object.userData.fixedRight,object.userData.openWidth],'Wind pins follow the actual authored curtain width');
-    assert.ok(shader.fragmentShader.includes('totalEmissiveRadiance *= texture2D(map,vMapUv).rgb'),'Preserve photo-matched curtain emission');
+    assert.ok(object.material.map && object.material.emissiveMap);
+    assert.ok(shader.fragmentShader.includes('#include <map_fragment>') && shader.fragmentShader.includes('#include <emissivemap_fragment>'));
+    assert.match(shader.fragmentShader,/totalEmissiveRadiance \*= diffuseColor\.rgb[^;]*passThrough/,'Backlight must follow the sampled pattern and angle of each woven fold');
     assert.ok(shader.vertexShader.indexOf('#include <morphtarget_vertex>')<shader.vertexShader.indexOf('float left=mix('),'Apply wind after the authored curtain morph');
   }
   return {object,shader};

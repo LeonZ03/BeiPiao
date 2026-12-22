@@ -16,11 +16,36 @@ export function parseBlenderRoom(THREE,manifest,buffer,textures){
     m.userData={...desc.userData,authoring:'Blender'};
     if(m.userData.multiplyCurtainAlbedo){
       m.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-        #ifdef USE_MAP
-        totalEmissiveRadiance *= texture2D(map,vMapUv).rgb;
+        #if defined(USE_MAP) && defined(USE_EMISSIVEMAP)
+        // Edge-on folds transmit less light. Use the existing jacquard
+        // albedo sample, so backlight follows the cloth during wind and contact.
+        float facing=abs(inverseTransformDirection(normal,viewMatrix).z);
+        float topHem=smoothstep(.81,.99,vEmissiveMapUv.y);
+        float passThrough=(.57+.75*facing*facing)*(1.-.22*topHem);
+        totalEmissiveRadiance *= diffuseColor.rgb*vec3(1.16,1.01,.95)*passThrough;
         #endif
       `);};
-      m.customProgramCacheKey=()=> 'woven-curtain-backlight-v1';
+      m.customProgramCacheKey=()=> 'woven-curtain-backlight-v2';
+    }
+    if(m.userData.summerSurface==='cotton59'&&m.aoMap){
+      // Local contact charts cover fixed objects on tiles, cloth, shelves and walls.
+      // The unshadowed window fill needs the same short-range occlusion.
+      const topOnly=m.userData.upperContact;
+      m.onBeforeCompile=s=>{
+        // UV1 projects the footprint onto the shelf. Do not project it
+        // through the board onto the underside or around the rounded edge.
+        const ao=topOnly ? THREE.ShaderChunk.aomap_fragment.replace(
+          'reflectedLight.indirectDiffuse *= ambientOcclusion;',
+          `ambientOcclusion=mix(1.,ambientOcclusion,smoothstep(.35,.92,inverseTransformDirection(geometryNormal,viewMatrix).y));
+           reflectedLight.indirectDiffuse *= ambientOcclusion;`
+        ) : '#include <aomap_fragment>';
+        s.fragmentShader=s.fragmentShader.replace('#include <aomap_fragment>',`${ao}
+        #ifdef USE_AOMAP
+          reflectedLight.directDiffuse*=mix(1.,ambientOcclusion,.80);
+        #endif
+      `);
+      };
+      m.customProgramCacheKey=()=> topOnly?'upper-contact-cotton59':'surface-contact-cotton59';
     }
     installExteriorSurface(m,yard,textures,yard?.motorcycleMaterials.includes(desc.id));
     return m;
@@ -65,7 +90,7 @@ export function parseBlenderRoom(THREE,manifest,buffer,textures){
 
 export async function loadBlenderRoom(THREE,manager,onProgress=()=>{}){
   onProgress(3,'正在读取房间');
-  const response=await fetch('./assets/full-room/scene.json?v=yard58');
+  const response=await fetch('./assets/full-room/scene.json?v=cotton59');
   if(!response.ok)throw new Error('Room manifest '+response.status);
   const manifest=await response.json();
   let geometryProgress=0,textureCount=0;

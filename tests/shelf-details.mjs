@@ -9,6 +9,39 @@ const manifest=JSON.parse(fs.readFileSync(new URL('scene.json',url)));
 const bytes=fs.readFileSync(new URL('geometry.bin',url));
 const {world}=parseBlenderRoom(THREE,manifest,bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),manifest.textures.map(()=>new THREE.Texture()));
 world.updateMatrixWorld(true);
+const nodes=new Map();
+world.traverse(o=>nodes.set(o.userData.blenderNode,o));
+const box=id=>new THREE.Box3().setFromObject(nodes.get(id),true);
+const restsOn=(id,support,tolerance=.0001)=>{
+  const gap=box(id).min.y-box(support).max.y;
+  assert.ok(Math.abs(gap)<tolerance,`Object ${id} on ${support}, gap ${gap}`);
+};
+for(const id of [781,864,865,866,867,882,883,884,885,1708])restsOn(id,2);
+for(const id of [1283,1284,1285,1286]){
+  const leg=box(id),pads=box(1708);
+  assert.ok(leg.intersectsBox(pads)&&leg.min.y>pads.min.y,'Wood rests on the floor pads');
+}
+for(const id of [872,875])restsOn(id,869);
+assert.ok(box(871).max.y-box(869).max.y>.075);
+assert.ok(box(871).max.z<box(875).min.z);
+for(const id of [1107,1110,1228])restsOn(id,886,.0006);
+for(const id of [1102,1953])restsOn(id,887,.0011);
+// Sample the cloth under each object, allowing for local variations in weave.
+for(const id of [1022,1051,1070,1125,1998,2001]){
+  const bb=box(id),origin=bb.getCenter(new THREE.Vector3());
+  const hit=new THREE.Raycaster(origin,new THREE.Vector3(0,-1,0)).intersectObject(nodes.get(890),false)[0];
+  assert.ok(hit && Math.abs(bb.min.y-hit.point.y)<.0013,`Desktop support for ${id}`);
+}
+for(const id of [869,886,887,890]){
+  const {material,geometry}=nodes.get(id);
+  const texture=manifest.textures[manifest.materials[manifest.nodes[id].material].textures.aoMap];
+  assert.equal(texture.channel,1);
+  assert.equal(texture.colorSpace,'');
+  assert.equal(geometry.attributes.uv1.count,geometry.attributes.position.count);
+  const shader={fragmentShader:THREE.ShaderLib.physical.fragmentShader};
+  material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/inverseTransformDirection\(geometryNormal,viewMatrix\).y/,'Undersides stay clear of object shadows');
+}
 const object=name=>{const o=world.getObjectByName(name);assert.ok(o,name);return o;};
 const bounds=name=>new THREE.Box3().setFromObject(object(name),true);
 const lower=bounds('rolled-rim-hollow-paper-cup'),upper=bounds('second-nested-paper-cup');

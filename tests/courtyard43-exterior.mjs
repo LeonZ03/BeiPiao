@@ -20,6 +20,30 @@ assert.ok(roof.min.z>main.max.z,'Apartment stands behind the roof');
 assert.ok(right.min.x>main.max.x+8,'Open sky gap is retained between residential blocks');
 assert.ok(gap.max.x>main.max.x&&gap.min.z<main.min.z,'Pale far building is visible in the gap');
 assert.ok(bikes.min.y>=-3.12&&bikes.min.y< -3.04,'Wheels meet snowy ground');
+assert.ok(bikes.min.z>canopy.min.z && bikes.max.z<canopy.max.z,'All six bikes fit beneath the mesh');
+const rearSnow=groupBounds('LowRoofSnow');
+assert.ok(rearSnow.min.y>roof.max.y+.25 && rearSnow.max.z<roof.max.z-1.5,'Separate snow lips and visible fascia');
+const paneMaps=new Set(),cells=new Set();
+exterior.traverse(o=>{
+  if(!o.isMesh)return;
+  const {attributes,index}=o.geometry;
+  for(const attr of Object.values(attributes))assert.ok(attr.array.every(Number.isFinite),o.name);
+  assert.ok(index.array.every(i=>i<attributes.position.count),o.name);
+  const material=manifest.materials[manifest.nodes.find(n=>n.name===o.name).material];
+  if(material.textures.aoMap!==undefined){
+    const ao=manifest.textures[material.textures.aoMap];
+    assert.equal(ao.channel,1);
+    assert.equal(ao.colorSpace,'');
+    assert.equal(attributes.uv1.count,attributes.position.count);
+  }
+  if(!/_glass\d$/.test(o.name))return;
+  paneMaps.add(material.textures.map);
+  const uv=attributes.uv;
+  for(let i=0;i<uv.count;i++)cells.add(4*Math.floor(4*uv.getY(i))+Math.floor(4*uv.getX(i)));
+});
+assert.equal(paneMaps.size,1,'One shared glazing atlas');
+assert.equal(manifest.textures[[...paneMaps][0]].colorSpace,'srgb');
+assert.ok(cells.size>=12,'Multiple household interiors');
 const glazing=manifest.materials.find(m=>m.name==='C43_Clear_window_glass');
 assert.ok(glazing.props.opacity<.08&&glazing.props.depthWrite===false,'Clear glazing avoids an opaque veil');
 // A downward oblique ray reaches the ground through genuine grid openings.

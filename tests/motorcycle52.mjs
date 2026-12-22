@@ -58,7 +58,7 @@ const size=local.getSize(new THREE.Vector3());
 assert.ok(size.x>.5&&size.x<1.1&&size.z>1.8&&size.z<2.4,'Keep real motorcycle proportions');
 assert.ok(bounds.min.y>-9.40&&bounds.min.y<-9.30,'Tyres remain on the courtyard paving');
 
-assert.equal(manifest.revision,'yard58');
+assert.equal(manifest.revision,'cotton59');
 assert.equal(metadata.sourceSha256,'4d2b0e7b29ad6ad4bdc3aea86100ff08b0c96cfa1a9c85ce7de88c7378fe5153');
 assert.ok(metadata.isolatedLivery);
 assert.deepEqual(metadata.seatPanels,manifest.statistics.exteriorRefinement.motorcycle53.seatPanels);

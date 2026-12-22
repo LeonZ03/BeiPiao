@@ -41,7 +41,7 @@ export function createAfternoon({THREE,scene,renderer,world}){
           #include <logdepthbuf_fragment>
           if(floorPosition.z>1.80&&floorPosition.x<.25)discard;
           vec2 uv=reflectedUv.xy/reflectedUv.w;
-          vec2 stepUv=vec2(.0021,.0021);
+          vec2 stepUv=vec2(.0034,.0055);
           vec3 reflected=texture2D(tDiffuse,uv).rgb*.28;
           reflected+=(texture2D(tDiffuse,uv+vec2(stepUv.x,0.)).rgb+texture2D(tDiffuse,uv-vec2(stepUv.x,0.)).rgb+texture2D(tDiffuse,uv+vec2(0.,stepUv.y)).rgb+texture2D(tDiffuse,uv-vec2(0.,stepUv.y)).rgb)*.12;
           reflected+=(texture2D(tDiffuse,uv+stepUv).rgb+texture2D(tDiffuse,uv-stepUv).rgb+texture2D(tDiffuse,uv+vec2(stepUv.x,-stepUv.y)).rgb+texture2D(tDiffuse,uv+vec2(-stepUv.x,stepUv.y)).rgb)*.06;
@@ -53,7 +53,7 @@ export function createAfternoon({THREE,scene,renderer,world}){
           float jointDistance=min(toJoint.x,toJoint.y);
           float aa=max(fwidth(jointDistance)*.5,.00005);
           float joint=smoothstep(.0007-aa,.0007+aa,jointDistance);
-          gl_FragColor=vec4(reflected*color,(.075+.15*pow(grazing,3.))*joint);
+          gl_FragColor=vec4(reflected*color,(.14+.17*pow(grazing,3.))*joint);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`
@@ -62,30 +62,23 @@ export function createAfternoon({THREE,scene,renderer,world}){
     reflection.name='polished-ceramic-floor-reflection';reflection.rotation.x=-Math.PI/2;reflection.position.set(0,.013,.69);reflection.material.transparent=true;reflection.material.depthWrite=false;reflection.renderOrder=1;world.add(reflection);
     guardRoomReflection({THREE,world,reflection,interval:33});
   }
-  // Subtle contact shadows complement the directional shadows without black corners.
-  const c=document.createElement('canvas');c.width=c.height=128;const ctx=c.getContext('2d');
-  const gradient=ctx.createRadialGradient(64,64,4,64,64,62);gradient.addColorStop(0,'rgba(49,39,29,.22)');gradient.addColorStop(.55,'rgba(49,39,29,.10)');gradient.addColorStop(1,'rgba(49,39,29,0)');ctx.fillStyle=gradient;ctx.fillRect(0,0,128,128);
-  const tex=new THREE.CanvasTexture(c);
-  for(const [x,z,w,d]of [[-.60,.64,1.8,2.37],[.48,-.99,.78,.77],[1.04,-.76,.8,1.3],[-1.1,-1.135,.85,1.4]]){
-    const shadow=new THREE.Mesh(new THREE.PlaneGeometry(w,d),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));shadow.rotation.x=-Math.PI/2;shadow.position.set(x,.014,z);shadow.renderOrder=2;world.add(shadow);
-  }
   // Closed curtains convert direct summer sun into a smaller, warm diffuse source.
   // At a=1 every value is exactly the previously approved open-curtain lighting.
-  const openSky=new THREE.Color('#fff8e9'),closedSky=new THREE.Color('#f5d8c7');
-  const openGround=new THREE.Color('#e1c5a0'),closedGround=new THREE.Color('#aa7965');
-  const openWindow=new THREE.Color('#fff4df'),closedWindow=new THREE.Color('#fff4e9');
-  const openBounce=new THREE.Color('#ffe4b8'),closedBounce=new THREE.Color('#f2b29a');
+  const openSky=new THREE.Color('#fff8e9'),closedSky=new THREE.Color('#ffeae3');
+  const openGround=new THREE.Color('#e1c5a0'),closedGround=new THREE.Color('#e5c1ab');
+  const openWindow=new THREE.Color('#fff4df'),closedWindow=new THREE.Color('#ffead7');
+  const openBounce=new THREE.Color('#ffe4b8'),closedBounce=new THREE.Color('#fae1c9');
   function setCurtainLight(openness){
     const a=Math.max(0,Math.min(1,openness));
     renderer.toneMappingExposure=1.03-.02*a;
-    scene.environmentIntensity=.09+.16*a;
-    sky.intensity=.16+.25*a;sky.color.copy(closedSky).lerp(openSky,a);sky.groundColor.copy(closedGround).lerp(openGround,a);
-    windowLight.intensity=1.75-.15*a;windowLight.color.copy(closedWindow).lerp(openWindow,a);
+    scene.environmentIntensity=.119+.131*a;
+    sky.intensity=.253+.157*a;sky.color.copy(closedSky).lerp(openSky,a);sky.groundColor.copy(closedGround).lerp(openGround,a);
+    windowLight.intensity=2.14-.54*a;windowLight.color.copy(closedWindow).lerp(openWindow,a);
     // The diffuse source is behind the shut cloth, avoiding a bright point-light
     // hotspot on its room-facing surface. Restore the approved open position.
     windowLight.position.set(.12,1.60+.25*a,-1.91+.53*a);
-    bounce.intensity=.37+.28*a;bounce.color.copy(closedBounce).lerp(openBounce,a);
-    ceilingBounce.intensity=.13+.31*a;
+    bounce.intensity=.357+.293*a;bounce.color.copy(closedBounce).lerp(openBounce,a);
+    ceilingBounce.intensity=.18+.26*a;
     sun.intensity=.045+5.755*a;
   }
   return {windowLight,sun,setCurtainLight};

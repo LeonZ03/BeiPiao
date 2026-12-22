@@ -142,7 +142,7 @@ def box(name,center,size,mid,parent=192,bevel=.008):
         for li in f.loop_indices:
             v=o.data.vertices[o.data.loops[li].vertex_index].co;uv.data[li].uv=(v[axes[0]]*.4,v[axes[1]]*.4)
     o['purpose']=name;export(o);return o
-def save(revision,details,*,material_changes=(),texture_changes=()):
+def save(revision,details,*,material_changes=(),texture_changes=(),replacements=None):
     for i,n in enumerate(before['nodes']):
         if i not in changed:assert n==data['nodes'][i],('Unrelated node',i)
     for key, allowed in [('materials',material_changes),('textures',texture_changes)]:
@@ -150,6 +150,13 @@ def save(revision,details,*,material_changes=(),texture_changes=()):
             if i not in allowed:assert original==data[key][i],('Unrelated descriptor',key,i)
     assert before['refs']==data['refs']
     assert before['geometries']==data['geometries'][:len(before['geometries'])]
+    # A refinement may retain a geometry ID if every consumer was edited.
+    # Validate the entire original prefix before installing those descriptors.
+    for gid,desc in (replacements or {}).items():
+        users={n['id'] for n in before['nodes'] if n.get('geometry')==gid}
+        assert users and users<=geometry_changed and desc['id']==gid
+        assert all(data['nodes'][i]['geometry']==gid for i in users)
+        data['geometries'][gid]=desc
     data['revision']=revision;data['statistics']['exteriorRefinement']=details
     data['statistics']['meshes']=len(data['geometries']);data['statistics']['triangles']=sum(g['index']['length']//3 for g in data['geometries'])
     def json_number(value):

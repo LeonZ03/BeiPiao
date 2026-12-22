@@ -139,13 +139,11 @@ export function createSoftDaylight({THREE,renderer,scene,camera,sun,breeze}){
     }`});
   finish.uniforms.closedCurtain={value:0};
   finish.fragmentShader=finish.fragmentShader.replace('uniform float contactStrength;', 'uniform float contactStrength,closedCurtain;').replace('#include <colorspace_fragment>',`#include <colorspace_fragment>
-      // Photo-matched warm film response only for the closed-curtain state.
-      // Keep luminous ivory highlights neutral; lift darks towards soft brown.
+      // Let the curtain light supply the warmth. The cool fill in the rear
+      // of the room should survive the final display transform.
       float luma=dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722));
-      vec3 warm=gl_FragColor.rgb*vec3(1.075,.968,.93);
-      warm+=vec3(.033,.017,.012)*(1.-smoothstep(.18,.82,luma));
-      warm=mix(warm,gl_FragColor.rgb,smoothstep(.72,.98,luma)*.65);
-      gl_FragColor.rgb=mix(gl_FragColor.rgb,warm,closedCurtain);
+      float midtones=smoothstep(.06,.44,luma)*(1.-smoothstep(.66,.92,luma));
+      gl_FragColor.rgb+=closedCurtain*midtones*vec3(.009,.004,0.);
   `);
   const air=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:finish.uniforms,vertexShader:vertex,
     fragmentShader:`varying vec2 vUv;uniform sampler2D depth,sunMap;uniform mat4 inverseProjection,cameraWorld,sunMatrix;uniform vec3 sunDirection;uniform float sunPower;

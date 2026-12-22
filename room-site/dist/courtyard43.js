@@ -11,7 +11,7 @@ import {OrbitControls} from './vendor/OrbitControls.js';
 import {createRenderProbe} from './render-probe.js?v=finish07';
 import {createCourtyardSnow,courtyardSnowShouldRun} from './courtyard43-snow.js?v=photo17';
 import {createCourtyardDust,courtyardDustShouldRun} from './courtyard43-dust.js?v=dust19';
-import {parseBlenderRoom} from './blender-room.js?v=pages1';
+import {parseBlenderRoom} from './blender-room.js?v=cotton59';
 import {loadRoomBinary} from './room-binary.js?v=pages1';
 import {startRoomLoading,reportRoomLoading,finishRoomLoading,failRoomLoading} from './room-loading.js?v=viewer26';
 import {createCourtyardAudio} from './courtyard43-audio.js?v=courtyard43-interior21';
@@ -27,7 +27,7 @@ $('soundBtn').onclick=async()=>{if(!await audio.setMuted(!audio.muted))toast('�
 startRoomLoading();
 
 try{
-  const response=await fetch('./assets/rooms/Courtyard43/interior/scene.json?v=courtyard43-interior44');
+  const response=await fetch('./assets/rooms/Courtyard43/interior/scene.json?v=courtyard43-interior45');
   if(!response.ok)throw Error(`房间清单读取失败 (${response.status})`);
   const manifest=await response.json();
   if(manifest.roomId!=='Courtyard43'||manifest.stage!=='interior'||!manifest.structureApproved)throw Error('房间资料版本不匹配');
