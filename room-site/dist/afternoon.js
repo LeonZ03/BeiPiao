@@ -47,6 +47,67 @@ const reflectedWindow=`
     irradiance+=shadedWindow*plasterLight*lowerShade*(1.-smoothstep(1.65,3.45,along));
   #endif`;
 
+// Thin deposits pick up the afternoon light, especially next to the beads.
+// A single linear, mipmapped noise field stays fixed to the three panes while
+// the trees move behind them. No depth pass, extra sheet or per-frame upload.
+function lightOnGlass(THREE,glass){
+  if(!glass)return;
+  const size=512,values=new Uint8Array(size*size);
+  let seed=61;
+  for(let i=0;i<values.length;i++){
+    seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+    values[i]=seed>>>24;
+  }
+  const field=new THREE.DataTexture(values,size,size,THREE.RedFormat);
+  field.wrapS=field.wrapT=THREE.RepeatWrapping;
+  field.magFilter=THREE.LinearFilter;
+  field.minFilter=THREE.LinearMipmapLinearFilter;
+  field.generateMipmaps=true;
+  field.needsUpdate=true;
+  const previous=glass.onBeforeCompile,key=glass.customProgramCacheKey();
+  glass.onBeforeCompile=(shader,renderer)=>{
+    previous.call(glass,shader,renderer);
+    shader.uniforms.paneNoise={value:field};
+    const varyings='varying vec2 paneUv; varying vec3 paneLocal;\n';
+    shader.vertexShader=varyings+shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+      // All three panels are vertically centred, with full-face UVs. The
+      // reverse face mirrors U, so sample the grain in local metres instead.
+      paneUv=uv;
+      paneLocal=vec3(position.xy,2.*abs(position.y*normal.z));
+    `);
+    shader.fragmentShader=varyings+'uniform sampler2D paneNoise;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float height=paneLocal.z;
+      vec2 p=paneLocal.xy+height*vec2(.47,1.13);
+      float patchiness=texture2D(paneNoise,p*vec2(.024,.016)).r;
+      float residue=texture2D(paneNoise,p*.21).r;
+      float grains=texture2D(paneNoise,p*1.6).r;
+      float side=.72*min(paneUv.x,1.-paneUv.x);
+      float rail=height*min(paneUv.y*1.5,(1.-paneUv.y)*1.8);
+      float edge=exp2(-min(side,rail)*(26.+28.*patchiness));
+      // Light returned by the two reveals and the sill is much softer
+      // than the narrow dusty margin along the glazing beads.
+      vec3 roomPoint=cameraPosition-vViewPosition*mat3(viewMatrix);
+      float reveal=min(.80-abs(roomPoint.x),roomPoint.y-.74);
+      float bounce=exp2(-20.*max(0.,reveal));
+      float deposit=(.0025+.041*edge+.023*bounce)*(.45+.62*patchiness+.5*residue)*(.18+1.64*grains);
+      float tideMark=(1.-smoothstep(.01,.105,abs(residue-.82)))*smoothstep(.43,.72,patchiness);
+      deposit+=(.015+.04*edge)*(smoothstep(.76,.94,grains)*residue+tideMark*grains);
+      float grazing=1.-abs(dot(normal,geometryViewDir));
+      float scatter=step(.01,height)*min(.12,deposit*(1.+.65*grazing)+.012*grazing*grazing);
+      vec3 daylight=vec3(.18,.17,.15);
+      #if NUM_DIR_LIGHTS > 0
+        float facing=abs(dot(normal,directionalLights[0].direction));
+        daylight+=directionalLights[0].color*(.092*facing);
+      #endif
+      // Straight-alpha composition in linear light, before tone mapping.
+      diffuseColor.a+=scatter*(1.-diffuseColor.a);
+      outgoingLight=mix(outgoingLight,daylight,scatter/max(diffuseColor.a,.0001));
+      #include <opaque_fragment>
+    `);
+  };
+  glass.customProgramCacheKey=()=>key+'-pane-scatter61';
+}
+
 function lightThroughWindow(materials,shadedWindow){
   const plaster=materials.find(m=>m.userData.bakedIndirect==='right')?.map;
   for(const material of materials){
@@ -67,6 +128,7 @@ function lightThroughWindow(materials,shadedWindow){
 export function createAfternoon({THREE,scene,renderer,world,materials=[]}){
   const shadedWindow={value:1};
   lightThroughWindow(materials,shadedWindow);
+  lightOnGlass(THREE,materials.find(m=>m.userData.thinWindowGlazing));
   scene.background=new THREE.Color('#e5ebe5');
   renderer.toneMappingExposure=1.01;
   scene.environmentIntensity=.25;
