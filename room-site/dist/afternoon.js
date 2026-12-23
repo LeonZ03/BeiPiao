@@ -1,7 +1,72 @@
 import {Reflector} from './vendor/Reflector.js';
 import {guardRoomReflection} from './wardrobe.js?v=wardrobe30';
+
+// A closed summer curtain acts as a large source. Evaluate its transmission
+// in the fabric's UVs and its reflected light on the adjacent plaster in room
+// coordinates. Both stay attached to the window as the camera moves.
+const transmission=`
+  #if defined(USE_MAP) && defined(USE_EMISSIVEMAP)
+    vec2 cloth=vEmissiveMapUv;
+    float rightPane=smoothstep(.22,.95,cloth.x);
+    float skyFill=(1.-smoothstep(.18,.59,cloth.x))*(1.-smoothstep(.53,.97,cloth.y));
+    float header=smoothstep(.61,.99,cloth.y);
+    float binding=max(smoothstep(.965,.973,cloth.y),1.-smoothstep(.018,.026,cloth.y));
+    vec3 lightThrough=mix(vec3(.64,.65,.70),vec3(1.03,1.,.99),rightPane);
+    lightThrough+=skyFill*vec3(-.14,-.06,.16);
+    lightThrough*=1.-header*vec3(.12,.28,.29);
+    // The sunlit lower-right pane falls below the horizontal window bar.
+    // The transport map already carries the soft edges and jacquard detail.
+    float afternoon=smoothstep(.66,.91,cloth.x)*smoothstep(.026,.18,cloth.y)*(1.-smoothstep(.64,.72,cloth.y));
+    // The two sides of a fold receive the sun at different angles.
+    float fold=inverseTransformDirection(normal,viewMatrix).x;
+    lightThrough+=afternoon*vec3(1.10,.34,.10);
+    lightThrough*=1.-fold*(.18+.34*afternoon);
+    lightThrough=mix(lightThrough,vec3(1.64,.80,.24),binding);
+    totalEmissiveRadiance*=mix(vec3(1.),lightThrough,shadedWindow);
+  #endif`;
+
+const reflectedWindow=`
+  #if defined(RE_IndirectDiffuse)
+    vec3 roomPoint=cameraPosition-vViewPosition*mat3(viewMatrix);
+    float height=roomPoint.y-1.36;
+    float along=roomPoint.z+1.8;
+    float edge=abs(roomPoint.x)-.79;
+    // A soft, extended return at the edge of the recess and a broader
+    // wash across the side wall, attenuated below the sill and at the ceiling.
+    float nearEdge=1./(1.+42.*edge*edge+3.5*height*height+7.*along*along);
+    float spread=1./(1.+.55*height*height+.060*along*along);
+    float side=abs(inverseTransformDirection(geometryNormal,viewMatrix).x);
+    vec3 plasterLight=spread*mix(vec3(.77,.33,.078),vec3(1.53,.99,.40),side)
+                     +nearEdge*vec3(1.78,1.58,1.08);
+    #ifdef USE_AOMAP
+      // The shelf contact chart also occludes a softer, slightly offset
+      // portion of the light returned by the plaster.
+      plasterLight*=texture2D(aoMap,vAoMapUv-vec2(.009,-.004),2.).r;
+    #endif
+    float lowerShade=.5+.5*smoothstep(.10,.94,roomPoint.y);
+    irradiance+=shadedWindow*plasterLight*lowerShade*(1.-smoothstep(1.65,3.45,along));
+  #endif`;
+
+function lightThroughWindow(materials,shadedWindow){
+  const plaster=materials.find(m=>m.userData.bakedIndirect==='right')?.map;
+  for(const material of materials){
+    const cloth=material.userData.multiplyCurtainAlbedo;
+    if(!cloth&&(!plaster||material.map!==plaster))continue;
+    const previous=material.onBeforeCompile,key=material.customProgramCacheKey();
+    const hook=cloth?'#include <lights_physical_fragment>':'#include <lights_fragment_end>';
+    material.onBeforeCompile=(shader,renderer)=>{
+      previous.call(material,shader,renderer);
+      shader.uniforms.shadedWindow=shadedWindow;
+      shader.fragmentShader='uniform float shadedWindow;\n'+shader.fragmentShader.replace(hook,(cloth?transmission:reflectedWindow)+'\n'+hook);
+    };
+    material.customProgramCacheKey=()=>key+(cloth?'-summer-transmission':'-summer-reflection');
+  }
+}
+
 // Bright early-afternoon ambience; retain the approved sun direction and patches.
-export function createAfternoon({THREE,scene,renderer,world}){
+export function createAfternoon({THREE,scene,renderer,world,materials=[]}){
+  const shadedWindow={value:1};
+  lightThroughWindow(materials,shadedWindow);
   scene.background=new THREE.Color('#e5ebe5');
   renderer.toneMappingExposure=1.01;
   scene.environmentIntensity=.25;
@@ -64,21 +129,27 @@ export function createAfternoon({THREE,scene,renderer,world}){
   }
   // Closed curtains convert direct summer sun into a smaller, warm diffuse source.
   // At a=1 every value is exactly the previously approved open-curtain lighting.
-  const openSky=new THREE.Color('#fff8e9'),closedSky=new THREE.Color('#ffeae3');
-  const openGround=new THREE.Color('#e1c5a0'),closedGround=new THREE.Color('#e5c1ab');
-  const openWindow=new THREE.Color('#fff4df'),closedWindow=new THREE.Color('#ffead7');
-  const openBounce=new THREE.Color('#ffe4b8'),closedBounce=new THREE.Color('#fae1c9');
+  const openSky=new THREE.Color('#fff8e9'),closedSky=new THREE.Color('#ffb6ad');
+  const openGround=new THREE.Color('#e1c5a0'),closedGround=new THREE.Color('#efdecf');
+  const openWindow=new THREE.Color('#fff4df'),closedWindow=new THREE.Color('#ffe8d5');
+  const openBounce=new THREE.Color('#ffe4b8'),closedBounce=new THREE.Color('#ffad88');
+  const openCeiling=new THREE.Color('#fff1de'),closedCeiling=new THREE.Color('#ffdfc9');
   function setCurtainLight(openness){
     const a=Math.max(0,Math.min(1,openness));
-    renderer.toneMappingExposure=1.03-.02*a;
-    scene.environmentIntensity=.119+.131*a;
-    sky.intensity=.253+.157*a;sky.color.copy(closedSky).lerp(openSky,a);sky.groundColor.copy(closedGround).lerp(openGround,a);
-    windowLight.intensity=2.14-.54*a;windowLight.color.copy(closedWindow).lerp(openWindow,a);
+    shadedWindow.value=1-a;
+    renderer.toneMappingExposure=1+.01*a;
+    scene.environmentIntensity=.080+.170*a;
+    sky.intensity=.146+.264*a;sky.color.copy(closedSky).lerp(openSky,a);sky.groundColor.copy(closedGround).lerp(openGround,a);
+    windowLight.intensity=1.78-.18*a;windowLight.color.copy(closedWindow).lerp(openWindow,a);
     // The diffuse source is behind the shut cloth, avoiding a bright point-light
     // hotspot on its room-facing surface. Restore the approved open position.
-    windowLight.position.set(.12,1.60+.25*a,-1.91+.53*a);
-    bounce.intensity=.357+.293*a;bounce.color.copy(closedBounce).lerp(openBounce,a);
-    ceilingBounce.intensity=.18+.26*a;
+    windowLight.position.set(.36-.24*a,1.57+.28*a,-1.96+.58*a);
+    bounce.intensity=.009+.641*a;bounce.color.copy(closedBounce).lerp(openBounce,a);
+    // With the curtain closed the pink wall beside the desk supplies more
+    // reflected light than the ceiling. Keep the source clear of the table.
+    ceilingBounce.position.set(1.02-.32*a,1.02+1.20*a,.93+.52*a);
+    ceilingBounce.color.copy(closedCeiling).lerp(openCeiling,a);
+    ceilingBounce.intensity=.43+.01*a;
     sun.intensity=.045+5.755*a;
   }
   return {windowLight,sun,setCurtainLight};

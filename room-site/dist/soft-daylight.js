@@ -98,7 +98,7 @@ export function createSoftDaylight({THREE,renderer,scene,camera,sun,breeze}){
     void main(){vec3 c=sampleLight(vUv)*.227027;c+=(sampleLight(vUv+stepUV*1.384615)+sampleLight(vUv-stepUV*1.384615))*.316216;c+=(sampleLight(vUv+stepUV*3.230769)+sampleLight(vUv-stepUV*3.230769))*.070270;gl_FragColor=vec4(c,1.);}`});
   const finish=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,
     uniforms:{source:{value:target.texture},bloom:{value:bloomB.texture},volume:{value:volume.texture},depth:{value:target.depthTexture},inverseProjection:{value:camera.projectionMatrixInverse},projection:{value:camera.projectionMatrix},cameraWorld:{value:camera.matrixWorld},sunMap:{value:null},sunMatrix:{value:sun.shadow.matrix},sunDirection:{value:sun.position.clone().sub(sun.target.position).normalize()},sunPower:{value:0},resolution:{value:new THREE.Vector2()},volumePixel:{value:new THREE.Vector2()},contactStrength:{value:.28}},vertexShader:vertex,
-    fragmentShader:`varying vec2 vUv;uniform sampler2D source,bloom,depth,volume,dust;uniform mat4 inverseProjection,projection,cameraWorld;uniform vec2 resolution,volumePixel;uniform vec3 sunDirection;uniform float contactStrength;
+    fragmentShader:`varying vec2 vUv;uniform sampler2D source,bloom,depth,volume,dust;uniform mat4 inverseProjection,projection,cameraWorld;uniform vec2 resolution,volumePixel;uniform vec3 sunDirection;uniform float contactStrength,closedCurtain;
     vec3 viewPosition(vec2 uv){float d=texture2D(depth,uv).x;vec4 p=inverseProjection*vec4(uv*2.-1.,d*2.-1.,1.);return p.xyz/p.w;}
     void main(){
       vec3 color=texture2D(source,vUv).rgb;vec3 p=viewPosition(vUv);
@@ -131,20 +131,17 @@ export function createSoftDaylight({THREE,renderer,scene,camera,sun,breeze}){
       float separation=length(skyRay-sunDirection);
       float solarHalo=1.2*exp(-pow(separation/.018,2.))+.12*exp(-pow(separation/.055,2.));
       color+=vec3(1.,.96,.86)*solarHalo*skyVisible;
-      // Keep shadows neutral and lift only warm highlights, without a yellow veil.
+      // Soft shadow floor in the dim room. Roll off before the highlights so
+      // the two colours of daylight through the curtain stay distinct.
+      float lightLevel=dot(color,vec3(.2126,.7152,.0722));
+      float shadows=1.-smoothstep(.03,.17,lightLevel);
+      color+=closedCurtain*(vec3(.010,.009,.008)*shadows+color*vec3(.022,.01,0.)*(1.-smoothstep(.28,.78,lightLevel)));
       color*=vec3(1.025,1.008,.985);
       gl_FragColor=vec4(color,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});
   finish.uniforms.closedCurtain={value:0};
-  finish.fragmentShader=finish.fragmentShader.replace('uniform float contactStrength;', 'uniform float contactStrength,closedCurtain;').replace('#include <colorspace_fragment>',`#include <colorspace_fragment>
-      // Let the curtain light supply the warmth. The cool fill in the rear
-      // of the room should survive the final display transform.
-      float luma=dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722));
-      float midtones=smoothstep(.06,.44,luma)*(1.-smoothstep(.66,.92,luma));
-      gl_FragColor.rgb+=closedCurtain*midtones*vec3(.009,.004,0.);
-  `);
   const air=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:finish.uniforms,vertexShader:vertex,
     fragmentShader:`varying vec2 vUv;uniform sampler2D depth,sunMap;uniform mat4 inverseProjection,cameraWorld,sunMatrix;uniform vec3 sunDirection;uniform float sunPower;
     #include <packing>

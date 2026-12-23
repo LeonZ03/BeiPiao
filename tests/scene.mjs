@@ -107,6 +107,23 @@ const pipeBounds=new THREE.Box3().setFromObject(pipe,true);
 assert.ok(pipeBounds.max.x<1.4,'Insulated pipe must not penetrate the desk wall');
 const curtainPanel=renderedScene.getObjectByName('ivory-jacquard-curtain');
 assert.ok(1.4-curtainPanel.userData.fixedRight>.5,'Photo reference has a broad strip of pink wall to the right of the curtain');
+// Check the lighting hook after batching and breeze material cloning.
+function compiledLighting(material){
+  const shader={uniforms:{},vertexShader:THREE.ShaderLib.physical.vertexShader,fragmentShader:THREE.ShaderLib.physical.fragmentShader};
+  material.onBeforeCompile(shader);
+  return shader;
+}
+const backlight=compiledLighting(curtainPanel.material);
+assert.ok(backlight.uniforms.breezeOpen&&backlight.uniforms.shadedWindow);
+assert.match(backlight.fragmentShader,/totalEmissiveRadiance\s*\*=.*lightThrough/);
+assert.equal(backlight.uniforms.shadedWindow.value,1);
+const roomMaterials=new Set();
+renderedScene.traverse(o=>{if(o.isMesh)for(const mat of [o.material].flat())roomMaterials.add(mat);});
+const deskWall=[...roomMaterials].find(m=>m.userData.bakedIndirect==='right');
+const plaster=compiledLighting(deskWall);
+assert.equal(plaster.uniforms.shadedWindow,backlight.uniforms.shadedWindow,'Window and desk wall share the curtain transition');
+assert.match(plaster.fragmentShader,/irradiance\s*\+=.*plasterLight/);
+assert.ok(plaster.fragmentShader.includes('reflectedLight.directDiffuse*='),'Contact shadows survive the new lighting hook');
 for(const name of ['wardrobe-left-handle','wardrobe-middle-handle','wardrobe-right-handle']){
  const pull=renderedScene.getObjectByName(name);pull.geometry.computeBoundingBox();
  assert.equal(pull.geometry.userData.blenderGeometry,426,'Restore the original rounded handle geometry, changing color only');
@@ -176,7 +193,11 @@ for(const [id,name,position,state]of fixtures){
    el('world').handlers.get('pointerdown')(e);el('world').handlers.get('pointerup')(e);
  };
  const before=state(diagnostics.state);click();assert.notEqual(state(diagnostics.state),before,`${id} click must work on Blender geometry`);
- for(let i=0;i<30;i++)frame(now+=50);
+ for(let i=0;i<30;i++){
+   frame(now+=50);
+   if(id==='curtain')assert.ok(Math.abs(backlight.uniforms.shadedWindow.value+curtainPanel.morphTargetInfluences[0]-1)<1e-6);
+ }
+ if(id==='curtain')assert.ok(backlight.uniforms.shadedWindow.value<.001&&Math.abs(sunlight.intensity-5.8)<.005,'Full sunlight returns on opening');
  if(id==='doorLock')assert.ok(Math.abs(diagnostics.state.water.thumbturnAngle-Math.PI/2)<.001,'Lock animation retains its original pivot');
  click();assert.equal(state(diagnostics.state),before,`${id} must switch back`);
  for(let i=0;i<30;i++)frame(now+=50);
