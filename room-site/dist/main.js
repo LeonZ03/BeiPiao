@@ -3,7 +3,7 @@ import {createLaptop} from './laptop.js?v=props44a';
 import * as THREE from 'three';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {Reflector} from './vendor/Reflector.js';
-import {createAfternoon} from './afternoon.js?v=glass61';
+import {createAfternoon} from './afternoon.js?v=glass62';
 import {installSoftSunShadows,createSoftDaylight} from './soft-daylight.js?v=apricot60';
 import {createFlyNavigation,batchStaticGeometry} from './navigation.js?v=gap55';
 import {createInteractions} from './interactions.js?v=contact33';

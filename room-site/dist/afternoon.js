@@ -82,18 +82,29 @@ function lightOnGlass(THREE,glass){
       float residue=texture2D(paneNoise,p*.21).r;
       float grains=texture2D(paneNoise,p*1.6).r;
       float side=.72*min(paneUv.x,1.-paneUv.x);
-      float rail=height*min(paneUv.y*1.5,(1.-paneUv.y)*1.8);
-      float edge=exp2(-min(side,rail)*(26.+28.*patchiness));
+      float rail=height*min(paneUv.y*.90,(1.-paneUv.y)*1.3);
+      float edge=exp2(-min(side,rail)*(18.+19.*patchiness));
       // Light returned by the two reveals and the sill is much softer
       // than the narrow dusty margin along the glazing beads.
       vec3 roomPoint=cameraPosition-vViewPosition*mat3(viewMatrix);
-      float reveal=min(.80-abs(roomPoint.x),roomPoint.y-.74);
-      float bounce=exp2(-20.*max(0.,reveal));
-      float deposit=(.0025+.041*edge+.023*bounce)*(.45+.62*patchiness+.5*residue)*(.18+1.64*grains);
-      float tideMark=(1.-smoothstep(.01,.105,abs(residue-.82)))*smoothstep(.43,.72,patchiness);
-      deposit+=(.015+.04*edge)*(smoothstep(.76,.94,grains)*residue+tideMark*grains);
+      float reveal=min(min(roomPoint.x+.80,.45*(.72-roomPoint.x)),roomPoint.y-.74);
+      float bounce=exp2(-21.*max(0.,reveal));
+      // The latch edge tips into the room. The opposite jamb receives
+      // a broad, warm return from the sunlit side of the recess.
+      float shelter=smoothstep(-2.30,-2.15,roomPoint.z);
+      float margin=mix(.083,.036,shelter)*edge;
+      float deposit=(.0065+margin+.037*bounce)*(.49+.56*patchiness+.46*residue)*(.24+1.52*grains);
+      deposit+=.032*smoothstep(.18,.72,roomPoint.x);
+      // Sparse mineral rims and fine, interrupted paths left by runoff.
+      // Their horizontal displacement follows the broader deposits. Mip
+      // filtering dissolves the narrow traces when viewed across the room.
+      float tideMark=(1.-smoothstep(.01,.11,abs(residue-.80)))*smoothstep(.39,.70,patchiness);
+      float drift=.004*(patchiness-.5)+.0007*(residue-.5);
+      float runoff=texture2D(paneNoise,(p+vec2(drift,0.))*vec2(.76,.0057)).r;
+      deposit+=(.026+.055*edge)*(smoothstep(.73,.94,grains)*residue+tideMark*grains);
+      deposit+=.041*smoothstep(.88,.99,runoff)*(.28+grains);
       float grazing=1.-abs(dot(normal,geometryViewDir));
-      float scatter=step(.01,height)*min(.12,deposit*(1.+.65*grazing)+.012*grazing*grazing);
+      float scatter=step(.01,height)*min(.16,deposit*(1.+.65*grazing)+.035*grazing*grazing);
       vec3 daylight=vec3(.18,.17,.15);
       #if NUM_DIR_LIGHTS > 0
         float facing=abs(dot(normal,directionalLights[0].direction));
@@ -105,7 +116,7 @@ function lightOnGlass(THREE,glass){
       #include <opaque_fragment>
     `);
   };
-  glass.customProgramCacheKey=()=>key+'-pane-scatter61';
+  glass.customProgramCacheKey=()=>key+'-pane-scatter62';
 }
 
 function lightThroughWindow(materials,shadedWindow){
