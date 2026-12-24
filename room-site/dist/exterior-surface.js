@@ -3,6 +3,7 @@
 export function installExteriorSurface(material,yard,textures,vehicle=false){
   const surface=vehicle?'vehicle':material.userData.yardSurface;
   if(!material.userData.exteriorSurface&&!vehicle)return;
+  const optic=material.userData.gsxOptic;
   const previous=material.onBeforeCompile,priorKey=material.customProgramCacheKey();
   material.onBeforeCompile=(shader,renderer)=>{
     previous.call(material,shader,renderer);
@@ -13,6 +14,7 @@ export function installExteriorSurface(material,yard,textures,vehicle=false){
       #endif
     `);
     if(yard&&surface)installParkingLight(shader,surface,yard,textures[yard.shade]);
+    if(yard&&vehicle&&optic)installBikeOptics(shader,optic);
     if(material.userData.leafSurface){
       // Thin leaf transmission follows the existing sun. A bounded diffuse term,
       // not additive glow or transparent cards; all geometry stays depth-writing.
@@ -24,7 +26,7 @@ export function installExteriorSurface(material,yard,textures,vehicle=false){
       `);
     }
   };
-  material.customProgramCacheKey=()=>priorKey+'-yard56-'+(surface||(material.userData.leafSurface?'leaf':'surface'));
+  material.customProgramCacheKey=()=>priorKey+'-yard56-'+(optic||surface||(material.userData.leafSurface?'leaf':'surface'));
 }
 
 // All sampled distances are in metres, including across separately exported slabs.
@@ -103,7 +105,7 @@ function installParkingLight(shader,surface,yard,mask){
       // Glints from sky openings only affect glossy, upward-facing paint.
       vec3 refl=reflect(-normalize(vViewPosition),normal);
       vec3 dir=inverseTransformDirection(refl,viewMatrix);
-      float gap=texture2D(yardShadow,fract(onGround+dir.xz*.44)*.74+.13).r;
+      float gap=texture2D(yardShadow,fract(onGround+dir.xz*.44)*.74+.13,3.).r;
       outgoingLight+=vec3(.24,.33,.41)*smoothstep(.02,.86,dir.y)*(1.-gap)*pow(1.-roughnessFactor,3.);
     `:''}
     outgoingLight*=mix(vec3(1.),noon,sky);
@@ -113,4 +115,58 @@ function installParkingLight(shader,surface,yard,mask){
     `:''}
     #include <opaque_fragment>
     `);
+}
+
+// The parking level uses daylight, with the headlamp switched off. Evaluate the
+// existing reflector facets in their own housing, then blend the front skin
+// once over the result. No transmission render pass or screen-space blur.
+function installBikeOptics(shader,optic){
+  if(optic==='ruby'){
+    // Daylight enters the moulded ruby lens and returns through its ribs.
+    // Keep the unlit taillight opaque, as in the owner's daytime material.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float facing=abs(dot(normal,normalize(vViewPosition)));
+      vec3 daylight=mix(vec3(.62,.73,.88),vec3(1.12),1.-canopy);
+      outgoingLight+=diffuseColor.rgb*daylight*(.65+.87*facing*facing)
+        +vec3(.21,.24,.29)*smoothstep(.16,.76,dir.y)*(1.-gap)*pow(1.-facing,2.);
+      #include <opaque_fragment>
+    `);
+    return;
+  }
+  if(optic==='reflector'){
+    // The recess blocks rays directed into its black surround. The exterior
+    // opening sees cool skylight between branches and a darker ground return.
+    shader.vertexShader='varying vec3 lampForward;\n'+shader.vertexShader.replace(
+      '#include <uv_vertex>', '#include <uv_vertex>\n lampForward=-modelMatrix[2].xyz;');
+    shader.fragmentShader='varying vec3 lampForward;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+      float opening=smoothstep(-.115,.72,dot(dir,normalize(lampForward)));
+      float skylight=smoothstep(-.04,.32,dir.y)*(1.-.65*gap);
+      vec3 daylight=mix(vec3(.095,.099,.108),vec3(1.10,1.26,1.48),skylight);
+      outgoingLight=outgoingLight*(.072+.55*opening)
+        +daylight*opening*sqrt(diffuseColor.rgb)*(.86+.58*skylight);
+      #include <opaque_fragment>
+    `);
+    return;
+  }
+  // Keep the specular layer legible at a grazing angle without lighting a
+  // white diffuse layer across the lens. The orange bulbs are separate meshes.
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    float grazing=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
+    float coverage=mix(diffuseColor.a,.86,grazing);
+    vec3 skyGlint=vec3(.48,.65,.84)*smoothstep(-.22,.76,dir.y)*(1.-.81*gap);
+    vec3 highlight=reflectedLight.directSpecular+reflectedLight.indirectSpecular;
+    outgoingLight=.10*outgoingLight+skyGlint+min(vec3(2.),highlight*.35/coverage);
+    ${optic==='rearSignal'||optic==='frontSignal'?`
+      outgoingLight+=vec3(.33,.36,.38)*(.72+.28*dir.y);
+    `:''}
+    diffuseColor.a=coverage;
+    ${optic==='screen'?`
+      // Source ink alpha shares the metallic lookup. Metallic uses blue.
+      float ink=texelMetalness.g;
+      outgoingLight=mix(outgoingLight,diffuseColor.rgb*noon,ink);
+      diffuseColor.a=mix(coverage,1.,ink);
+    `:''}
+    #include <opaque_fragment>
+  `);
 }

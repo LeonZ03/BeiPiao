@@ -1,6 +1,6 @@
 // Geometry, placements, PBR surfaces and pivots come from the editable Blender
 // project. The browser only uploads the evaluated meshes and animates objects.
-import {installExteriorSurface} from './exterior-surface.js?v=yard58';
+import {installExteriorSurface} from './exterior-surface.js?v=moto63';
 import {loadRoomBinary} from './room-binary.js?v=pages1';
 export function parseBlenderRoom(THREE,manifest,buffer,textures){
   if(manifest.format!=='blender-room-pack-1')throw new Error('Unsupported room asset');
@@ -90,7 +90,7 @@ export function parseBlenderRoom(THREE,manifest,buffer,textures){
 
 export async function loadBlenderRoom(THREE,manager,onProgress=()=>{}){
   onProgress(3,'正在读取房间');
-  const response=await fetch('./assets/full-room/scene.json?v=cotton59');
+  const response=await fetch('./assets/full-room/scene.json?v=moto63');
   if(!response.ok)throw new Error('Room manifest '+response.status);
   const manifest=await response.json();
   let geometryProgress=0,textureCount=0;

@@ -16,7 +16,10 @@ ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / 'room-site/dist/assets/full-room'
 manifest = json.loads((OUT / 'scene.json').read_text('utf8'))
 expected_revision = globals().get('motorcycle_revision', 'moto52')
-assert expected_revision in {'moto52','moto53a','moto53b'}
+if expected_revision == 'moto63':
+    assert manifest['statistics']['exteriorRefinement']['motorcycle53']['revision'] == 'gsx63'
+else:
+    assert expected_revision in {'moto52','moto53a','moto53b'}
 assert manifest['revision'] == bpy.context.scene.get('web_revision') == expected_revision
 delivery_key = 'motorcycle' + expected_revision[4:6] + 'Delivery'
 raw = (OUT / 'geometry.bin').read_bytes()

@@ -1,73 +1,148 @@
 {
-  "sourceSha256": "4d2b0e7b29ad6ad4bdc3aea86100ff08b0c96cfa1a9c85ce7de88c7378fe5153",
+  "sourceSha256": "a3893ce4f44d18248e672629671ba22d36bb562704643583d7b88ab615f199c8",
   "sourceFile": "GSX250R.blend",
-  "sourceParts": 1537,
-  "evaluatedTriangles": 6424286,
+  "sourceScene": "GSX250R_Owner_r74",
+  "sourceParts": 1593,
+  "evaluatedTriangles": 6450876,
   "sourceRemeshPreserved": true,
-  "triangles": 319999,
-  "materials": 90,
+  "triangles": 319983,
+  "materials": 92,
   "parking": {
     "leanLeft": 11.0,
-    "pitch": -0.035209640860557556,
-    "standOutward": 18.888690814375877,
+    "pitch": -0.03575603663921356,
+    "standOutward": 18.892488554120064,
     "standForward": 13,
-    "ground": -0.0018241985235363245,
+    "ground": -0.001817457377910614,
     "contacts": {
       "Tire_Front": [
-        -0.011686909943819046,
-        0.7070459723472595,
-        -7.380731403827667e-08
+        -0.01194556150585413,
+        0.7203971147537231,
+        1.5657860785722733e-07
       ],
       "Tire_Rear": [
         -0.024345936253666878,
-        -0.7249928712844849,
+        -0.7249929308891296,
         0.0
       ],
       "SideStand_Foot": [
-        -0.31400400400161743,
-        0.08792147040367126,
-        -3.6088749766349792e-09
+        -0.3140192925930023,
+        0.08791913837194443,
+        1.641456037759781e-08
       ]
     }
   },
   "isolatedLivery": true,
   "atlasSize": 3072,
   "metalnessSize": 2048,
-  "revision": "gsx54",
+  "revision": "gsx63",
   "seatPanels": {
     "RightUZ": {
-      "triangles": 1118,
+      "triangles": 992,
       "source": [
         1179,
         588
       ],
       "rect": [
-        282,
-        1524,
-        918,
-        240
+        12,
+        12,
+        1512,
+        420
       ],
       "pixelsPerMetre": [
-        1393,
-        1104
+        2313,
+        2000
       ]
     },
     "LeftZUI": {
-      "triangles": 1120,
+      "triangles": 970,
       "source": [
         963,
         468
       ],
       "rect": [
+        1548,
         12,
-        2928,
-        1386,
-        138
+        1512,
+        420
       ],
       "pixelsPerMetre": [
-        2118,
-        597
+        2313,
+        2000
       ]
     }
-  }
+  },
+  "optics": {
+    "Taillight_Lens": 1508,
+    "R74_OpticalRib_R9": 36,
+    "R74_OpticalRib_R8": 36,
+    "R74_OpticalRib_R7": 36,
+    "R74_OpticalRib_R6": 36,
+    "R74_OpticalRib_R5": 36,
+    "R74_OpticalRib_R4": 36,
+    "R74_OpticalRib_R3": 36,
+    "R74_OpticalRib_R2": 36,
+    "R74_OpticalRib_R12": 36,
+    "R74_OpticalRib_R11": 36,
+    "R74_OpticalRib_R10": 36,
+    "R74_OpticalRib_R1": 36,
+    "R74_OpticalRib_R0": 36,
+    "R74_OpticalRib_L9": 36,
+    "R74_OpticalRib_L8": 36,
+    "R74_OpticalRib_L7": 36,
+    "R74_OpticalRib_L6": 36,
+    "R74_OpticalRib_L5": 36,
+    "R74_OpticalRib_L4": 36,
+    "R74_OpticalRib_L3": 36,
+    "R74_OpticalRib_L2": 36,
+    "R74_OpticalRib_L12": 36,
+    "R74_OpticalRib_L11": 36,
+    "R74_OpticalRib_L10": 36,
+    "R74_OpticalRib_L1": 36,
+    "R74_OpticalRib_L0": 36,
+    "R71_UpperFlutes": 1922,
+    "R71_ReflectorShelf": 656,
+    "R71_RearLensReed4": 380,
+    "R71_RearLensReed3": 380,
+    "R71_RearLensReed2": 380,
+    "R71_RearLensReed1": 380,
+    "R71_RearLensReed0": 380,
+    "R71_OpticSeal": 1300,
+    "Indicator_Stem_R": 420,
+    "Indicator_Stem_L": 420,
+    "Indicator_Rear_Stem_R": 764,
+    "Indicator_Rear_Stem_L": 764,
+    "Indicator_Rear_Lens_R": 860,
+    "Indicator_Rear_Lens_L": 860,
+    "Indicator_Rear_Housing_R": 860,
+    "Indicator_Rear_Housing_L": 860,
+    "Indicator_Rear_Bulb_R": 860,
+    "Indicator_Rear_Bulb_L": 860,
+    "Indicator_Rear_Bridge_R": 556,
+    "Indicator_Rear_Bridge_L": 556,
+    "Indicator_R": 860,
+    "Indicator_MountNut_R": 284,
+    "Indicator_MountNut_L": 284,
+    "Indicator_L": 860,
+    "Indicator_Bulb_R": 420,
+    "Indicator_Bulb_L": 420,
+    "Indicator_Base_R": 860,
+    "Indicator_Base_L": 860,
+    "Headlight_Reflector": 5196,
+    "Headlight_PositionSeat_R": 630,
+    "Headlight_PositionSeat_L": 630,
+    "Headlight_PositionReflector_R": 446,
+    "Headlight_PositionReflector_L": 446,
+    "Headlight_PositionLens_R": 536,
+    "Headlight_PositionLens_L": 536,
+    "Headlight_Mount_R": 156,
+    "Headlight_Mount_L": 156,
+    "Headlight_Lens": 3798,
+    "Headlight_InnerMask": 1050,
+    "Headlight_Housing": 1050,
+    "Headlight_FilamentSupport": 596,
+    "Headlight_FilamentShield": 956,
+    "Headlight_BulbSocket": 668,
+    "Headlight_Bulb": 356
+  },
+  "windscreenInk": "metalnessMap.g"
 }

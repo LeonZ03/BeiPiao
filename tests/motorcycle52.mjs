@@ -10,15 +10,16 @@ const manifest=JSON.parse(fs.readFileSync(new URL('scene.json',base)));
 const metadata=JSON.parse(fs.readFileSync(new URL('../rooms/yongwang-jiayuan/assets/motorcycle/gsx53-source.json',import.meta.url)));
 const bytes=fs.readFileSync(new URL('geometry.bin',base));
 assert.ok(bytes.length<100*1024*1024,'Keep the tracked binary below the hosting limit');
-assert.equal(manifest.statistics.motorcycle53Delivery.liveArraysByteIdentical,true);
-assert.equal(manifest.statistics.motorcycle53Delivery.stableGeometryIds,true);
+assert.equal(manifest.statistics.motorcycle63Delivery.liveArraysByteIdentical,true);
+assert.equal(manifest.statistics.motorcycle63Delivery.stableGeometryIds,true);
+assert.equal(manifest.statistics.motorcycle63Delivery.compactBytes,bytes.length);
 const pack=parseBlenderRoom(THREE,manifest,bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),manifest.textures.map(()=>new THREE.Texture()));
 pack.world.updateMatrixWorld(true);
 const nodes=new Map();
 pack.world.traverse(o=>nodes.set(o.userData.blenderNode,o));
 const parts=manifest.nodes.filter(n=>n.userData?.motorcycle53);
 assert.equal(parts.length,manifest.statistics.exteriorRefinement.motorcycle53.batches);
-assert.ok(parts.length<=24,'Do not expand the 1,537 source parts into individual draws');
+assert.ok(parts.length<=24,'Do not expand the source parts into individual draws');
 assert.ok(metadata.sourceRemeshPreserved,'Preserve thin source fairings before mesh reduction');
 assert.ok(metadata.triangles<=320000);
 let triangles=0,vertices=0;
@@ -58,8 +59,43 @@ const size=local.getSize(new THREE.Vector3());
 assert.ok(size.x>.5&&size.x<1.1&&size.z>1.8&&size.z<2.4,'Keep real motorcycle proportions');
 assert.ok(bounds.min.y>-9.40&&bounds.min.y<-9.30,'Tyres remain on the courtyard paving');
 
-assert.equal(manifest.revision,'cotton59');
-assert.equal(metadata.sourceSha256,'4d2b0e7b29ad6ad4bdc3aea86100ff08b0c96cfa1a9c85ce7de88c7378fe5153');
+assert.equal(manifest.revision,'moto63');
+assert.equal(metadata.sourceSha256,'a3893ce4f44d18248e672629671ba22d36bb562704643583d7b88ab615f199c8');
+assert.equal(metadata.sourceScene,'GSX250R_Owner_r74');
+assert.equal(metadata.sourceParts,1593);
+const bike=manifest.statistics.exteriorRefinement.motorcycle53;
+for(const [key,value] of Object.entries(metadata))assert.deepEqual(bike[key],value,key);
+const optics=new Map(parking.children.filter(o=>o.material.userData.gsxOptic)
+  .map(o=>[o.material.userData.gsxOptic,o]));
+for(const role of ['headlight','frontSignal','rearSignal','screen']){
+  const part=optics.get(role),m=part.material;
+  assert.ok(m.transparent&&!m.depthWrite&&m.depthTest&&!part.castShadow,role);
+  assert.equal(m.side,THREE.FrontSide,'Avoid stacking the two sides of a solid lens');
+  assert.ok(m.opacity>0&&m.opacity<=.25);
+}
+const {headlight,reflector}=Object.fromEntries(optics);
+assert.ok(headlight.material.opacity<.1&&headlight.material.ior===1.46);
+assert.ok(!reflector.material.transparent&&reflector.material.depthWrite);
+assert.equal(metadata.windscreenInk,'metalnessMap.g');
+assert.equal(optics.get('ruby').material.transparent,false);
+assert.ok(optics.get('ruby').material.clearcoat>0);
+assert.equal(new Set([...optics.values()].map(o=>o.material.customProgramCacheKey())).size,optics.size);
+for(const [role,part] of optics){
+  const shader={uniforms:{},...THREE.ShaderLib.physical};
+  part.material.onBeforeCompile(shader);
+  const code=shader.fragmentShader;
+  assert.ok(shader.uniforms.yardShadow&&code.includes('courtyardHaze'));
+  if(role==='reflector')assert.ok(code.includes('lampForward')&&shader.vertexShader.includes('lampForward'));
+  else if(role==='screen')assert.ok(code.includes('texelMetalness.g'));
+  else if(role!=='ruby')assert.ok(code.includes('diffuseColor.a=coverage'));
+}
+assert.equal(metadata.optics.Headlight_Reflector,5196);
+assert.ok(metadata.optics.R71_UpperFlutes>900&&metadata.optics.Headlight_Lens>3500);
+for(const [part,names] of [
+  [headlight,['Headlight_Lens','Headlight_PositionLens_L','Headlight_PositionLens_R','Headlight_Bulb']],
+  [optics.get('rearSignal'),['Indicator_Rear_Lens_L','Indicator_Rear_Lens_R']],
+  [optics.get('frontSignal'),['Indicator_L','Indicator_R']]
+])assert.equal(part.geometry.index.count/3,names.reduce((sum,key)=>sum+metadata.optics[key],0));
 assert.ok(metadata.isolatedLivery);
 assert.deepEqual(metadata.seatPanels,manifest.statistics.exteriorRefinement.motorcycle53.seatPanels);
 for(const [side,panel] of Object.entries(metadata.seatPanels)){
@@ -143,4 +179,4 @@ for(const file of ['gsx53-albedo.png','gsx53-metalness.png','gsx53-contact.png']
   }
   assert.equal(texture.colorSpace,file.includes('metalness')?'':'srgb');
 }
-console.log(`PASS motorcycle54: ${triangles} triangles, ${parts.length} material batches, ${vertices} indexed vertices; left lean and three solid contacts; courtyard round trip.`);
+console.log(`PASS moto63: ${triangles} triangles, ${parts.length} material batches, ${vertices} indexed vertices; r74 optics, left lean and three solid contacts; courtyard round trip.`);
